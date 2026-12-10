@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CartController;
 use App\Http\Controllers\Api\CatalogController;
 use App\Http\Controllers\Api\CheckoutController;
+use App\Http\Controllers\Api\ShipmentController;
 use App\Http\Controllers\Api\SupportController;
 use App\Http\Controllers\Api\UploadController;
 use App\Http\Controllers\Api\VendorController;
@@ -41,6 +42,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
     Route::post('/newsletter', [SupportController::class, 'newsletter'])->middleware('throttle:10,1');
     Route::post('/contact', [SupportController::class, 'contact'])->middleware('throttle:5,1');
 
+    Route::get('/shipments/{token}', [ShipmentController::class, 'show'])->middleware('throttle:30,1');
+
     Route::post('/webhooks/paystack', [CheckoutController::class, 'webhook'])->withoutMiddleware('throttle:api');
 
     Route::middleware([AuthenticateApiToken::class])->group(function () {
@@ -55,6 +58,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
 
         Route::post('/uploads', [UploadController::class, 'store'])->middleware('throttle:30,1');
 
+        Route::post('/shipments/{token}/scan', [ShipmentController::class, 'scan'])->middleware('throttle:20,1');
+
         Route::post('/checkout', [CheckoutController::class, 'checkout']);
         Route::get('/payments/verify/{reference}', [CheckoutController::class, 'verify']);
 
@@ -62,6 +67,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::get('/account/orders', [AccountController::class, 'orders']);
         Route::get('/account/orders/{id}', [AccountController::class, 'order'])->whereNumber('id');
         Route::post('/account/orders/{order}/sub-orders/{subOrder}/cancel', [AccountController::class, 'cancelSubOrder'])->whereNumber(['order', 'subOrder']);
+        Route::post('/account/orders/{order}/sub-orders/{subOrder}/confirm-received', [AccountController::class, 'confirmReceived'])->whereNumber(['order', 'subOrder']);
         Route::get('/account/returns', [AccountController::class, 'returns']);
         Route::post('/account/returns', [AccountController::class, 'requestReturn']);
         Route::post('/account/returns/{id}/escalate', [AccountController::class, 'escalateReturn'])->whereNumber('id');
@@ -98,6 +104,12 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::put('/reviews/{id}/reply', [VendorController::class, 'replyReview'])->whereNumber('id');
             Route::get('/products/export', [VendorController::class, 'exportProducts']);
             Route::put('/orders/{id}', [VendorController::class, 'updateOrder']);
+            Route::post('/orders/{id}/package', [VendorController::class, 'createPackage'])->whereNumber('id');
+            Route::get('/orders/{id}/label', [VendorController::class, 'label'])->whereNumber('id');
+            Route::post('/orders/{id}/ship', [VendorController::class, 'ship'])->whereNumber('id');
+            Route::post('/orders/{id}/delivery-failed', [VendorController::class, 'deliveryFailed'])->whereNumber('id');
+            Route::get('/shipment-providers', [VendorController::class, 'shipmentProviders']);
+            Route::get('/transactions', [VendorController::class, 'transactions']);
             Route::get('/earnings', [VendorController::class, 'earnings']);
             Route::get('/statements', [VendorController::class, 'statements']);
             Route::get('/sponsorships', [VendorController::class, 'sponsorships']);
@@ -127,6 +139,11 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::get('/orders', [AdminController::class, 'orders']);
             Route::get('/orders/{id}', [AdminController::class, 'order'])->whereNumber('id');
             Route::put('/sub-orders/{id}', [AdminController::class, 'updateSubOrder'])->whereNumber('id');
+
+            Route::get('/shipment-providers', [AdminController::class, 'shipmentProviders']);
+            Route::post('/shipment-providers', [AdminController::class, 'storeShipmentProvider']);
+            Route::put('/shipment-providers/{id}', [AdminController::class, 'updateShipmentProvider'])->whereNumber('id');
+            Route::delete('/shipment-providers/{id}', [AdminController::class, 'destroyShipmentProvider'])->whereNumber('id');
 
             Route::get('/returns', [AdminController::class, 'returns']);
             Route::put('/returns/{id}', [AdminController::class, 'updateReturn'])->whereNumber('id');

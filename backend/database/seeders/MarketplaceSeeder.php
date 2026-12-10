@@ -13,6 +13,7 @@ use App\Models\ProductImage;
 use App\Models\ProductVariant;
 use App\Models\Review;
 use App\Models\Setting;
+use App\Models\ShipmentProvider;
 use App\Models\Store;
 use App\Models\SubOrder;
 use App\Models\User;
@@ -26,6 +27,17 @@ class MarketplaceSeeder extends Seeder
     {
         Setting::updateOrCreate(['key' => 'commission_rate'], ['value' => '10']);
         Setting::updateOrCreate(['key' => 'support_email'], ['value' => 'hello@atelierstore.studio']);
+        Setting::firstOrCreate(['key' => 'pay_on_delivery_enabled'], ['value' => '1']);
+        Setting::firstOrCreate(['key' => 'auto_confirm_days'], ['value' => '7']);
+
+        foreach ([
+            ['name' => 'Atelier Drop-off Centre – Awolowo Road', 'type' => 'drop_off', 'address' => '42 Awolowo Road, Ikoyi', 'city' => 'Ikoyi', 'state' => 'Lagos', 'opening_hours' => 'Mon–Fri 9:00–18:00, Sat 10:00–16:00', 'supports_pay_on_delivery' => true],
+            ['name' => 'Atelier Drop-off Centre – Victoria Island', 'type' => 'drop_off', 'address' => '15 Adeola Odeku Street, Victoria Island', 'city' => 'Victoria Island', 'state' => 'Lagos', 'opening_hours' => 'Mon–Sat 8:30–17:30', 'supports_pay_on_delivery' => true],
+            ['name' => 'Atelier Drop-off Centre – Wuse 2', 'type' => 'drop_off', 'address' => '7 Aminu Kano Crescent, Wuse 2', 'city' => 'Abuja', 'state' => 'FCT', 'opening_hours' => 'Mon–Fri 9:00–17:00', 'supports_pay_on_delivery' => false],
+            ['name' => 'GIG Logistics (pickup)', 'type' => 'courier', 'address' => null, 'city' => null, 'state' => null, 'opening_hours' => 'Pickup within 24h of booking', 'supports_pay_on_delivery' => true],
+        ] as $provider) {
+            ShipmentProvider::updateOrCreate(['name' => $provider['name']], $provider + ['is_active' => true]);
+        }
 
         User::updateOrCreate(
             ['email' => 'admin@atelier.ng'],
@@ -113,6 +125,7 @@ class MarketplaceSeeder extends Seeder
                     'location' => $location,
                     'status' => 'approved',
                     'shipping_fee' => 2000 + ($i * 250),
+                    'accepts_pay_on_delivery' => $i % 2 === 0,
                     'rating' => 4.5 + ($i % 5) * 0.1,
                     'logo' => "/media/makers/avatar-{$n}.jpg",
                     'banner' => "/media/makers/banner-{$n}.jpg",
@@ -137,6 +150,7 @@ class MarketplaceSeeder extends Seeder
                 'location' => 'Lagos',
                 'status' => 'approved',
                 'shipping_fee' => 2500,
+                'accepts_pay_on_delivery' => true,
                 'rating' => 4.8,
                 'logo' => '/media/makers/avatar-1.jpg',
                 'banner' => '/media/makers/banner-1.jpg',

@@ -35,7 +35,7 @@ class VendorController extends Controller
         $store->setAttribute('seller_score', $this->scores->forStore($store));
 
         $paid = fn () => SubOrder::where('store_id', $store->id)
-            ->whereHas('order', fn ($q) => $q->where('payment_status', 'paid'));
+            ->whereHas('order', fn ($q) => $q->whereIn('payment_status', ['paid', \App\Models\Order::COD_PENDING]));
 
         $sales = (float) $paid()->whereNotIn('status', ['cancelled', 'returned'])->sum('subtotal');
         $orders = $paid()->count();
@@ -76,6 +76,10 @@ class VendorController extends Controller
         $todo = [
             'to_process' => $paid()->whereIn('status', ['paid', 'processing'])->count(),
             'late' => $paid()->whereIn('status', ['paid', 'processing'])->where('created_at', '<', now()->subDays(2))->count(),
+            'ready_to_ship' => $paid()->where('status', OrderStatus::READY_TO_SHIP)->count(),
+            'ship_overdue' => $paid()->where('status', OrderStatus::READY_TO_SHIP)->where('ready_to_ship_at', '<', now()->subDays(2))->count(),
+            'in_transit' => $paid()->where('status', OrderStatus::SHIPPED)->count(),
+            'delivery_failed' => $paid()->where('status', OrderStatus::DELIVERY_FAILED)->count(),
             'returns' => \App\Models\ReturnRequest::where('store_id', $store->id)->whereIn('status', ['requested', 'approved'])->count(),
             'unanswered_reviews' => \App\Models\Review::whereHas('product', fn ($q) => $q->where('store_id', $store->id))->whereNull('vendor_reply')->where('is_hidden', false)->count(),
             'rejected_products' => Product::where('store_id', $store->id)->where('status', 'rejected')->count(),
@@ -148,22 +152,16 @@ class VendorController extends Controller
     public function orders(Request $request)
     {
         $store = $this->storeOrFail($request);
-        $query = SubOrder::with(['items.product:id,slug', 'items.product.images', 'order:id,order_number,user_id,payment_status,created_at,shipping_snapshot', 'order.user:id,name'])
+        $query = SubOrder::with(['items.product:id,slug', 'items.product.images', 'order:id,order_number,user_id,payment_status,payment_method,created_at,shipping_snapshot'])
             ->where('store_id', $store->id)
-            // Sellers only see orders the customer has paid for (or paid ones later cancelled/returned).
-            ->whereHas('order', fn ($q) => $q->whereIn('payment_status', ['paid', 'refund_due']))
+            // Sellers only see orders that are paid, or pay-on-delivery orders (and ones later cancelled/returned).
+            ->whereHas('order', fn ($q) => $q->whereIn('payment_status', \App\Models\Order::FULFILLABLE_PAYMENT))
             ->latest();
 
-        $tabs = [
-            'new' => ['paid'],
-            'processing' => ['processing'],
-            'shipped' => ['shipped'],
-            'delivered' => ['delivered', 'completed'],
-            'closed' => ['cancelled', 'returned'],
-        ];
         $status = $request->string('status')->toString();
-        if (isset($tabs[$status])) {
-            $query->whereIn('status', $tabs[$status]);
+        $status = self::TAB_ALIASES[$status] ?? $status;
+        if (isset(self::ORDER_TABS[$status])) {
+            $query->whereIn('status', self::ORDER_TABS[$status]);
         }
         if ($request->filled('q')) {
             $q = '%'.str_replace(['%', '_'], ['\%', '\_'], $request->string('q')).'%';
@@ -172,12 +170,15 @@ class VendorController extends Controller
         }
 
         $counts = SubOrder::where('store_id', $store->id)
-            ->whereHas('order', fn ($q) => $q->whereIn('payment_status', ['paid', 'refund_due']))
+            ->whereHas('order', fn ($q) => $q->whereIn('payment_status', \App\Models\Order::FULFILLABLE_PAYMENT))
             ->selectRaw('status, count(*) as total')
             ->groupBy('status')
             ->pluck('total', 'status');
 
         $page = $query->paginate(min((int) $request->input('per_page', 20), 100));
+        foreach ($page->items() as $sub) {
+            $this->protectBuyer($sub);
+        }
 
         return response()->json([
             'data' => $page->items(),
@@ -185,7 +186,7 @@ class VendorController extends Controller
                 'current_page' => $page->currentPage(),
                 'last_page' => $page->lastPage(),
                 'total' => $page->total(),
-                'counts' => collect($tabs)->map(fn ($statuses) => (int) collect($statuses)->sum(fn ($s) => $counts[$s] ?? 0)),
+                'counts' => collect(self::ORDER_TABS)->map(fn ($statuses) => (int) collect($statuses)->sum(fn ($s) => $counts[$s] ?? 0)),
             ],
         ]);
     }
@@ -197,15 +198,113 @@ class VendorController extends Controller
             'items.product:id,slug,sku',
             'items.product.images',
             'items.variant:id,sku,name',
-            'order:id,order_number,user_id,payment_status,created_at,shipping_snapshot',
-            'order.user:id,name,email',
+            'order:id,order_number,user_id,payment_status,payment_method,created_at,shipping_snapshot',
             'returns',
+            'shipmentProvider',
         ])
             ->where('store_id', $store->id)
-            ->whereHas('order', fn ($q) => $q->whereIn('payment_status', ['paid', 'refund_due']))
+            ->whereHas('order', fn ($q) => $q->whereIn('payment_status', \App\Models\Order::FULFILLABLE_PAYMENT))
             ->findOrFail($id);
 
-        return response()->json(['data' => $sub, 'store' => $store->only(['id', 'name', 'location', 'logo'])]);
+        return response()->json(['data' => $this->protectBuyer($sub), 'store' => $store->only(['id', 'name', 'location', 'logo'])]);
+    }
+
+    /** Seller Center tabs (Jumia Vendor Center order pipeline). */
+    private const ORDER_TABS = [
+        'pending' => ['paid', 'processing'],
+        'ready_to_ship' => ['ready_to_ship'],
+        'shipped' => ['shipped'],
+        'delivered' => ['delivered', 'completed'],
+        'delivery_failed' => ['delivery_failed'],
+        'cancelled' => ['cancelled'],
+        'returned' => ['returned'],
+    ];
+
+    /** Older tab names kept working for bookmarked links. */
+    private const TAB_ALIASES = ['new' => 'pending', 'processing' => 'pending', 'closed' => 'cancelled'];
+
+    /**
+     * No buyer–seller contact before shipment: until the package has a label, the seller sees
+     * only where it is going (city and state), never the buyer's name, phone or street address.
+     */
+    private function protectBuyer(SubOrder $sub): SubOrder
+    {
+        $order = $sub->order;
+        if (! $order) {
+            return $sub;
+        }
+        $snapshot = (array) ($order->shipping_snapshot ?? []);
+        $visible = in_array($sub->status, OrderStatus::CONTACT_VISIBLE, true);
+        $order->setAttribute('shipping_snapshot', $visible
+            ? $snapshot
+            : array_intersect_key($snapshot, array_flip(['city', 'state', 'country'])));
+        $order->setRelation('user', null);
+        $order->makeHidden(['user_id', 'user']);
+        $sub->setAttribute('buyer_contact_visible', $visible);
+
+        return $sub;
+    }
+
+    public function shipmentProviders()
+    {
+        return response()->json(['data' => \App\Models\ShipmentProvider::where('is_active', true)->orderBy('type')->orderBy('name')->get()]);
+    }
+
+    /** Step 1 — create the package: pick a drop-off centre or own courier; generates the label. */
+    public function createPackage(Request $request, int $id)
+    {
+        $store = $this->storeOrFail($request);
+        $data = $request->validate([
+            'shipment_provider_id' => ['nullable', 'integer', 'exists:shipment_providers,id'],
+            'shipping_method' => ['nullable', 'in:drop_off,seller_courier'],
+        ]);
+        if (empty($data['shipment_provider_id']) && empty($data['shipping_method'])) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['shipment_provider_id' => ['Choose a drop-off centre or your own courier.']]);
+        }
+        if (! empty($data['shipment_provider_id']) && ! \App\Models\ShipmentProvider::where('id', $data['shipment_provider_id'])->where('is_active', true)->exists()) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['shipment_provider_id' => ['That drop-off centre is not available.']]);
+        }
+        $sub = SubOrder::where('store_id', $store->id)->findOrFail($id);
+        $this->orderService->createPackage($sub, 'vendor', $data['shipment_provider_id'] ?? null, $data['shipping_method'] ?? null);
+
+        return $this->label($request, $id);
+    }
+
+    /** Label data: the only seller view with the buyer's name, phone and address. */
+    public function label(Request $request, int $id)
+    {
+        $store = $this->storeOrFail($request);
+        $sub = SubOrder::with(['items', 'order', 'shipmentProvider'])->where('store_id', $store->id)->findOrFail($id);
+        if (! in_array($sub->status, OrderStatus::CONTACT_VISIBLE, true) || ! $sub->label_token) {
+            return response()->json(['message' => 'Create the package first to print its label.'], 403);
+        }
+
+        return response()->json(['data' => \App\Support\ShippingLabel::payload($sub, $store)]);
+    }
+
+    /** Step 2 — submit the shipping reference right after handing the package over. */
+    public function ship(Request $request, int $id)
+    {
+        $store = $this->storeOrFail($request);
+        $data = $request->validate([
+            'carrier' => ['required', 'string', 'max:120'],
+            'tracking_number' => ['required', 'string', 'max:120'],
+            'proof_url' => ['nullable', 'string', 'max:500', 'regex:#^(https?://|/)#i'],
+        ]);
+        $sub = SubOrder::where('store_id', $store->id)->findOrFail($id);
+        $sub = $this->orderService->markShipped($sub, 'vendor', $data['carrier'], $data['tracking_number'], $data['proof_url'] ?? null);
+
+        return response()->json(['data' => $this->protectBuyer($sub->fresh(['items', 'order', 'shipmentProvider']))]);
+    }
+
+    public function deliveryFailed(Request $request, int $id)
+    {
+        $store = $this->storeOrFail($request);
+        $data = $request->validate(['reason' => ['required', 'string', 'max:255']]);
+        $sub = SubOrder::where('store_id', $store->id)->findOrFail($id);
+        $sub = $this->orderService->markDeliveryFailed($sub, 'vendor', $data['reason']);
+
+        return response()->json(['data' => $this->protectBuyer($sub->fresh(['items', 'order', 'shipmentProvider']))]);
     }
 
     public function reviews(Request $request)
@@ -264,17 +363,23 @@ class VendorController extends Controller
         $subOrder = SubOrder::where('store_id', $store->id)->findOrFail($id);
 
         $data = $request->validate([
-            'status' => ['required', 'in:'.implode(',', [...OrderStatus::VENDOR_SETTABLE, 'completed'])],
+            'status' => ['required', 'in:'.implode(',', [...OrderStatus::VENDOR_SETTABLE, 'delivered', 'completed'])],
             'tracking_number' => ['nullable', 'string', 'max:120'],
+            'carrier' => ['nullable', 'string', 'max:120'],
             'reason' => ['nullable', 'string', 'max:255'],
+            'shipment_provider_id' => ['nullable', 'integer', 'exists:shipment_providers,id'],
+            'shipping_method' => ['nullable', 'in:drop_off,seller_courier'],
         ]);
 
         $subOrder = $this->orderService->transition($subOrder, $data['status'], 'vendor', [
             'tracking_number' => $data['tracking_number'] ?? null,
+            'carrier' => $data['carrier'] ?? null,
             'reason' => $data['reason'] ?? null,
+            'shipment_provider_id' => $data['shipment_provider_id'] ?? null,
+            'shipping_method' => $data['shipping_method'] ?? null,
         ]);
 
-        return response()->json(['data' => $subOrder->fresh(['items', 'order'])]);
+        return response()->json(['data' => $this->protectBuyer($subOrder->fresh(['items', 'order']))]);
     }
 
     public function returns(Request $request)
@@ -300,6 +405,82 @@ class VendorController extends Controller
         $return = \App\Models\ReturnRequest::where('store_id', $store->id)->findOrFail($id);
 
         return response()->json(['data' => $returns->sellerAction($return, $data['action'], $data['note'] ?? null)->load('item')]);
+    }
+
+    /**
+     * Transactions ledger: every credit and debit on the seller's balance, newest first.
+     * Earnings are credited only once delivery is confirmed (scan, buyer confirm, admin or auto).
+     */
+    public function transactions(Request $request)
+    {
+        $store = $this->storeOrFail($request);
+        $this->sponsorships->accrueStore($store);
+        $rows = collect();
+
+        $subs = SubOrder::with('order:id,order_number,payment_method')
+            ->where('store_id', $store->id)
+            ->where(fn ($q) => $q->whereIn('status', ['delivered', 'completed'])
+                ->orWhere(fn ($r) => $r->where('status', 'returned')->whereNotNull('shipped_at')))
+            ->whereHas('order', fn ($q) => $q->whereIn('payment_status', ['paid', \App\Models\Order::COD_PENDING]))
+            ->latest('updated_at')
+            ->limit(500)
+            ->get();
+
+        foreach ($subs as $sub) {
+            $ref = $sub->order?->order_number;
+            $link = '/vendor/orders/'.$sub->id;
+            $settled = $sub->statement_id !== null;
+            if ($sub->delivered_at && ($sub->status !== 'returned' || $sub->statement_id)) {
+                $at = $sub->delivered_at;
+                $rows->push(['type' => 'sale', 'label' => 'Delivered order', 'reference' => $ref, 'amount' => round((float) $sub->subtotal + (float) $sub->shipping_fee, 2), 'date' => $at, 'link' => $link, 'settled' => $settled, 'note' => $sub->delivery_confirmed_by ? 'Confirmed by '.$sub->delivery_confirmed_by : null]);
+                $rows->push(['type' => 'commission', 'label' => 'Atelier commission', 'reference' => $ref, 'amount' => -round((float) $sub->commission, 2), 'date' => $at, 'link' => $link, 'settled' => $settled, 'note' => null]);
+                if ((float) $sub->cod_collected > 0) {
+                    $rows->push(['type' => 'cod', 'label' => 'Cash collected on delivery', 'reference' => $ref, 'amount' => -round((float) $sub->cod_collected, 2), 'date' => $at, 'link' => $link, 'settled' => $settled, 'note' => 'Already in your hands']);
+                }
+            }
+            if ($sub->status === 'returned') {
+                if ($sub->statement_id) {
+                    $rows->push(['type' => 'clawback', 'label' => 'Returned order', 'reference' => $ref, 'amount' => -StatementService::clawbackFor($sub), 'date' => $sub->returned_at ?? $sub->updated_at, 'link' => $link, 'settled' => $sub->clawback_statement_id !== null, 'note' => 'Shipping fee kept to cover the return']);
+                } elseif ((float) $sub->shipping_fee > 0) {
+                    $rows->push(['type' => 'shipping_kept', 'label' => 'Shipping fee kept (returned order)', 'reference' => $ref, 'amount' => round((float) $sub->shipping_fee - (float) $sub->cod_collected, 2), 'date' => $sub->returned_at ?? $sub->updated_at, 'link' => $link, 'settled' => $settled, 'note' => null]);
+                }
+            }
+        }
+
+        foreach (\App\Models\ReturnRequest::where('store_id', $store->id)->where('seller_deduction', '>', 0)->latest()->limit(200)->get() as $ret) {
+            $rows->push(['type' => 'return', 'label' => 'Partial return', 'reference' => 'Return #'.$ret->id, 'amount' => -round((float) $ret->seller_deduction, 2), 'date' => $ret->updated_at, 'link' => '/vendor/returns', 'settled' => $ret->clawback_statement_id !== null, 'note' => null]);
+        }
+        foreach (\App\Models\SponsoredCharge::where('store_id', $store->id)->latest()->limit(200)->get() as $charge) {
+            $rows->push(['type' => 'sponsored', 'label' => 'Sponsored listing', 'reference' => 'Charge #'.$charge->id, 'amount' => -round((float) $charge->amount, 2), 'date' => $charge->created_at, 'link' => '/vendor/sponsored', 'settled' => $charge->statement_id !== null, 'note' => null]);
+        }
+        foreach (Payout::where('store_id', $store->id)->where('status', 'paid')->latest()->limit(200)->get() as $payout) {
+            $rows->push(['type' => 'payout', 'label' => 'Payout to your bank', 'reference' => $payout->reference ?? 'Payout #'.$payout->id, 'amount' => -round((float) $payout->amount, 2), 'date' => $payout->updated_at, 'link' => '/vendor/earnings', 'settled' => true, 'note' => null]);
+        }
+
+        $type = $request->string('type')->toString();
+        if ($type !== '') {
+            $rows = $rows->where('type', $type);
+        }
+        $rows = $rows->sortByDesc(fn ($r) => $r['date']?->getTimestamp() ?? 0)->values();
+
+        $perPage = min(max((int) $request->input('per_page', 25), 1), 100);
+        $page = max((int) $request->input('page', 1), 1);
+        $summary = $this->statements->summary($store);
+
+        return response()->json([
+            'data' => $rows->forPage($page, $perPage)->map(fn ($r) => [...$r, 'date' => $r['date']?->toIso8601String()])->values(),
+            'meta' => [
+                'current_page' => $page,
+                'last_page' => max(1, (int) ceil($rows->count() / $perPage)),
+                'total' => $rows->count(),
+                'balance' => $summary['pending'],
+                'cod_collected' => $summary['cod_collected'],
+                'awaiting_delivery' => round((float) SubOrder::where('store_id', $store->id)
+                    ->whereIn('status', ['paid', 'processing', 'ready_to_ship', 'shipped', 'delivery_failed'])
+                    ->whereHas('order', fn ($q) => $q->whereIn('payment_status', ['paid', \App\Models\Order::COD_PENDING]))
+                    ->sum('vendor_earning'), 2),
+            ],
+        ]);
     }
 
     public function earnings(Request $request)
@@ -384,6 +565,7 @@ class VendorController extends Controller
             'bio' => ['nullable', 'string'],
             'location' => ['nullable', 'string'],
             'shipping_fee' => ['nullable', 'numeric', 'min:0'],
+            'accepts_pay_on_delivery' => ['sometimes', 'boolean'],
             'logo' => ['nullable', 'string', 'max:500', 'regex:#^(https?://|/)#i'],
             'banner' => ['nullable', 'string', 'max:500', 'regex:#^(https?://|/)#i'],
             'bank_name' => ['nullable', 'string'],

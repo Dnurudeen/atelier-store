@@ -16,6 +16,7 @@ use App\Models\Product;
 use App\Models\ReturnRequest;
 use App\Models\Review;
 use App\Models\Setting;
+use App\Models\ShipmentProvider;
 use App\Models\Statement;
 use App\Models\Store;
 use App\Models\SubOrder;
@@ -353,6 +354,7 @@ class AdminController extends Controller
             'subOrders.store:id,name,slug',
             'subOrders.items.product:id,slug',
             'subOrders.returns',
+            'subOrders.shipmentProvider:id,name,type,city,state',
         ])->findOrFail($id);
 
         return response()->json(['data' => $order]);
@@ -362,8 +364,9 @@ class AdminController extends Controller
     {
         $sub = SubOrder::findOrFail($id);
         $data = $request->validate([
-            'status' => ['sometimes', 'in:processing,shipped,delivered,cancelled,returned'],
+            'status' => ['sometimes', 'in:processing,ready_to_ship,shipped,delivery_failed,delivered,cancelled,returned'],
             'tracking_number' => ['nullable', 'string', 'max:120'],
+            'carrier' => ['nullable', 'string', 'max:120'],
             'reason' => ['nullable', 'string', 'max:255'],
             'refund_status' => ['sometimes', 'in:refunded'],
             'refund_reference' => ['nullable', 'string', 'max:120'],
@@ -372,7 +375,9 @@ class AdminController extends Controller
         if (isset($data['status'])) {
             $sub = $this->orders->transition($sub, $data['status'], 'admin', [
                 'tracking_number' => $data['tracking_number'] ?? null,
+                'carrier' => $data['carrier'] ?? null,
                 'reason' => $data['reason'] ?? null,
+                'confirmed_by' => $data['status'] === 'delivered' ? 'admin' : null,
             ]);
         }
 
@@ -382,7 +387,7 @@ class AdminController extends Controller
             }
             $sub->update(['refund_status' => 'refunded']);
             $sub->loadMissing('order');
-            InboxNotification::notify($sub->order?->user_id, 'order', 'Refund sent', 'We refunded ₦' . number_format((float) $sub->total) . ' for order ' . $sub->order?->order_number . '. It can take 5 to 10 business days to show.', '/account/orders/' . $sub->order_id);
+            InboxNotification::notify($sub->order?->user_id, 'order', 'Refund sent', 'We refunded ₦' . number_format($sub->refund_amount) . ' for order ' . $sub->order?->order_number . '. It can take 5 to 10 business days to show.', '/account/orders/' . $sub->order_id);
         }
 
         $this->audit($request, 'order.updated', $sub, collect($data)->except('tracking_number')->all());
@@ -536,6 +541,61 @@ class AdminController extends Controller
         $this->audit($request, 'brand.deleted', $brand, ['name' => $brand->name]);
 
         return response()->json(['message' => 'Brand deleted.']);
+    }
+
+    // ---------------------------------------------------------------- Shipment providers
+
+    public function shipmentProviders()
+    {
+        return response()->json(['data' => ShipmentProvider::orderBy('type')->orderBy('name')->get()]);
+    }
+
+    public function storeShipmentProvider(Request $request)
+    {
+        $provider = ShipmentProvider::create($this->validateProvider($request));
+        $this->audit($request, 'shipment_provider.created', $provider, ['name' => $provider->name]);
+
+        return response()->json(['data' => $provider], 201);
+    }
+
+    public function updateShipmentProvider(Request $request, int $id)
+    {
+        $provider = ShipmentProvider::findOrFail($id);
+        $provider->update($this->validateProvider($request, true));
+        $this->audit($request, 'shipment_provider.updated', $provider, ['name' => $provider->name]);
+
+        return response()->json(['data' => $provider->fresh()]);
+    }
+
+    public function destroyShipmentProvider(Request $request, int $id)
+    {
+        $provider = ShipmentProvider::findOrFail($id);
+        if (SubOrder::where('shipment_provider_id', $provider->id)->exists()) {
+            $provider->update(['is_active' => false]);
+            $this->audit($request, 'shipment_provider.deactivated', $provider, ['name' => $provider->name]);
+
+            return response()->json(['message' => 'This centre has packages on record, so it was deactivated instead.']);
+        }
+        $provider->delete();
+        $this->audit($request, 'shipment_provider.deleted', $provider, ['name' => $provider->name]);
+
+        return response()->json(['message' => 'Shipment provider deleted.']);
+    }
+
+    private function validateProvider(Request $request, bool $partial = false): array
+    {
+        $req = $partial ? 'sometimes' : 'required';
+
+        return $request->validate([
+            'name' => [$req, 'string', 'max:160'],
+            'type' => [$req, 'in:'.implode(',', ShipmentProvider::TYPES)],
+            'address' => ['nullable', 'string', 'max:255'],
+            'city' => ['nullable', 'string', 'max:120'],
+            'state' => ['nullable', 'string', 'max:120'],
+            'opening_hours' => ['nullable', 'string', 'max:255'],
+            'supports_pay_on_delivery' => ['sometimes', 'boolean'],
+            'is_active' => ['sometimes', 'boolean'],
+        ]);
     }
 
     // ---------------------------------------------------------------- Vouchers
@@ -740,6 +800,8 @@ class AdminController extends Controller
         'support_email' => ['nullable', 'email', 'max:190'],
         'support_phone' => ['nullable', 'string', 'max:30'],
         'announcement' => ['nullable', 'string', 'max:160'],
+        'pay_on_delivery_enabled' => ['boolean'],
+        'auto_confirm_days' => ['integer', 'min:1', 'max:60'],
     ];
 
     public function settings(Request $request)
@@ -765,6 +827,8 @@ class AdminController extends Controller
             'support_email' => Setting::getValue('support_email'),
             'support_phone' => Setting::getValue('support_phone'),
             'announcement' => Setting::getValue('announcement'),
+            'pay_on_delivery_enabled' => \App\Support\PayOnDelivery::enabled(),
+            'auto_confirm_days' => (int) Setting::getValue('auto_confirm_days', 7),
         ];
     }
 

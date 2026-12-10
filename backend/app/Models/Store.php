@@ -12,7 +12,7 @@ class Store extends Model
 {
     protected $fillable = [
         'user_id', 'name', 'slug', 'logo', 'banner', 'bio', 'location',
-        'status', 'status_reason', 'shipping_fee', 'rating', 'bank_name', 'account_number',
+        'status', 'status_reason', 'shipping_fee', 'accepts_pay_on_delivery', 'rating', 'bank_name', 'account_number',
         'account_name', 'paystack_subaccount_code',
     ];
 
@@ -23,6 +23,7 @@ class Store extends Model
 
     protected $casts = [
         'shipping_fee' => 'decimal:2',
+        'accepts_pay_on_delivery' => 'boolean',
         'rating' => 'decimal:2',
     ];
 

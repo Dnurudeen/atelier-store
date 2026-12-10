@@ -45,7 +45,7 @@ class AccountController extends Controller
                 'user' => AuthController::transformUser($user->load('store')),
                 'counts' => [
                     'orders' => (clone $orders)->where('payment_status', '!=', 'abandoned')->count(),
-                    'ongoing' => (clone $orders)->whereIn('status', self::ORDER_TABS['ongoing'])->where('payment_status', 'paid')->count(),
+                    'ongoing' => (clone $orders)->whereIn('status', self::ORDER_TABS['ongoing'])->whereIn('payment_status', ['paid', Order::COD_PENDING])->count(),
                     'wishlist' => Wishlist::where('user_id', $user->id)->count(),
                     'unread' => InboxNotification::where('user_id', $user->id)->whereNull('read_at')->count(),
                     'pending_reviews' => $this->pendingReviewsQuery($user->id)->count(),
@@ -117,6 +117,7 @@ class AccountController extends Controller
                 && $sub->delivered_at
                 && $sub->delivered_at->gte(now()->subDays(ReturnService::WINDOW_DAYS));
             $sub->setAttribute('can_cancel', $order->payment_status !== 'abandoned' && OrderStatus::customerCancellable($sub->status));
+            $sub->setAttribute('can_confirm_received', $order->isFulfillable() && in_array($sub->status, [OrderStatus::SHIPPED, OrderStatus::DELIVERY_FAILED], true));
             $sub->setAttribute('return_deadline', $sub->delivered_at?->copy()->addDays(ReturnService::WINDOW_DAYS));
 
             foreach ($sub->items as $item) {
@@ -142,6 +143,20 @@ class AccountController extends Controller
             'message' => $sub->refund_status === 'pending'
                 ? 'Cancelled. Your refund will reach your original payment method within 5 to 10 business days.'
                 : 'Cancelled.',
+            'data' => $sub->fresh(['items', 'store:id,name,slug']),
+        ]);
+    }
+
+    /** The buyer confirms a package arrived (same as scanning the label). Releases the seller's earning. */
+    public function confirmReceived(Request $request, int $orderId, int $subOrderId)
+    {
+        $order = Order::where('user_id', $request->user()->id)->findOrFail($orderId);
+        $sub = SubOrder::where('order_id', $order->id)->findOrFail($subOrderId);
+
+        $sub = $this->orderService->confirmDelivered($sub, 'customer', 'buyer');
+
+        return response()->json([
+            'message' => 'Thanks for confirming. Enjoy your order!',
             'data' => $sub->fresh(['items', 'store:id,name,slug']),
         ]);
     }

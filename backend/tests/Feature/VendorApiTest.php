@@ -128,8 +128,13 @@ class VendorApiTest extends TestCase
         $subOrderId = SubOrder::first()->id;
 
         $this->withHeaders($this->authHeaders($vendor))
+            ->postJson('/api/v1/vendor/orders/' . $subOrderId . '/package', ['shipping_method' => 'seller_courier'])
+            ->assertOk();
+
+        $this->withHeaders($this->authHeaders($vendor))
             ->putJson('/api/v1/vendor/orders/' . $subOrderId, [
                 'status' => 'shipped',
+                'carrier' => 'DHL',
                 'tracking_number' => 'DHL-123',
             ])
             ->assertOk()
@@ -150,6 +155,11 @@ class VendorApiTest extends TestCase
             ->putJson('/api/v1/vendor/orders/' . $subOrderId, [
                 'status' => 'delivered',
             ])
+            ->assertStatus(422); // only the buyer, an admin or auto-confirmation can confirm delivery
+
+        $buyerOrder = SubOrder::find($subOrderId)->order;
+        $this->withHeaders($this->authHeaders($buyerOrder->user))
+            ->postJson('/api/v1/account/orders/' . $buyerOrder->id . '/sub-orders/' . $subOrderId . '/confirm-received')
             ->assertOk()
             ->assertJsonPath('data.status', 'delivered');
 

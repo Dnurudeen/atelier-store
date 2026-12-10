@@ -41,9 +41,13 @@ class SellerCenterTest extends TestCase
         $unpaid->order->update(['payment_status' => 'pending']);
         $headers = $this->authHeaders($vendor);
 
-        $this->withHeaders($headers)->getJson('/api/v1/vendor/orders')->assertJsonCount(1, 'data')->assertJsonPath('meta.counts.new', 1);
+        $this->withHeaders($headers)->getJson('/api/v1/vendor/orders')->assertJsonCount(1, 'data')->assertJsonPath('meta.counts.pending', 1);
+        $this->withHeaders($headers)->getJson('/api/v1/vendor/orders?status=new')->assertJsonCount(1, 'data'); // legacy tab alias
         $this->withHeaders($headers)->getJson('/api/v1/vendor/orders?status=shipped')->assertJsonCount(0, 'data');
-        $this->withHeaders($headers)->getJson('/api/v1/vendor/orders/'.$paid->id)->assertOk()->assertJsonPath('data.order.user.name', 'Test User');
+        $this->withHeaders($headers)->getJson('/api/v1/vendor/orders/'.$paid->id)->assertOk()
+            ->assertJsonPath('data.buyer_contact_visible', false)
+            ->assertJsonMissingPath('data.order.user')
+            ->assertJsonMissingPath('data.order.shipping_snapshot.phone');
         $this->withHeaders($headers)->getJson('/api/v1/vendor/orders/'.$unpaid->id)->assertNotFound();
 
         $foreign = $this->paidSubOrder($this->makeUser(), $this->makeProduct());

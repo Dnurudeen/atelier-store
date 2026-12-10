@@ -18,13 +18,14 @@ class Product extends Model
 
     protected $fillable = [
         'store_id', 'category_id', 'brand_id', 'name', 'slug', 'sku', 'condition', 'description',
-        'key_features', 'whats_in_box', 'warranty', 'specs', 'price', 'compare_at_price', 'sale_ends_at',
+        'key_features', 'whats_in_box', 'warranty', 'specs', 'price', 'shipping_fee', 'compare_at_price', 'sale_ends_at',
         'stock', 'weight_kg', 'length_cm', 'width_cm', 'height_cm', 'meta_title', 'meta_description',
         'status', 'rejection_reason', 'is_featured', 'rating', 'reviews_count', 'sold_count', 'low_stock_threshold',
     ];
 
     protected $casts = [
         'price' => 'decimal:2',
+        'shipping_fee' => 'decimal:2',
         'compare_at_price' => 'decimal:2',
         'sale_ends_at' => 'datetime',
         'specs' => 'array',

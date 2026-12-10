@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\PersonalAccessToken;
 use App\Models\Product;
 use App\Services\VoucherService;
+use App\Support\PayOnDelivery;
+use App\Support\Shipping;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
@@ -66,11 +68,13 @@ class CartController extends Controller
                 $subtotal += $total;
                 $storeId = $product->store_id;
                 $stores[$storeId] ??= [
-                    'store' => $product->store->only(['id', 'name', 'slug', 'location', 'logo']),
-                    'shipping_fee' => (float) ($product->store->shipping_fee ?? 0),
+                    'store' => $product->store->only(['id', 'name', 'slug', 'location', 'logo', 'accepts_pay_on_delivery']),
+                    'shipping_fee' => 0.0,
                     'subtotal' => 0.0,
                 ];
                 $stores[$storeId]['subtotal'] += $total;
+                // One package per seller: it costs the highest per-product shipping estimate.
+                $stores[$storeId]['shipping_fee'] = max($stores[$storeId]['shipping_fee'], Shipping::productFee($product, $product->store));
             }
 
             $lines[] = [
@@ -85,7 +89,7 @@ class CartController extends Controller
                 'issue' => $issue,
                 'store_id' => $product?->store_id,
                 'category_id' => $product?->category_id,
-                'product' => $product ? $product->only(['id', 'name', 'slug', 'price', 'compare_at_price', 'stock', 'status']) + [
+                'product' => $product ? $product->only(['id', 'name', 'slug', 'price', 'shipping_fee', 'compare_at_price', 'stock', 'status']) + [
                     'images' => $product->images->take(1)->values(),
                     'store' => $product->store?->only(['id', 'name', 'slug']),
                 ] : null,
@@ -132,6 +136,7 @@ class CartController extends Controller
                 'voucher' => $voucher,
                 'voucher_error' => $voucherError,
                 'has_issues' => collect($lines)->contains(fn ($l) => $l['issue'] !== null),
+                'pay_on_delivery' => PayOnDelivery::availability(array_map(fn ($s) => $s['store'], $stores)),
             ],
         ]);
     }

@@ -256,6 +256,8 @@ class VendorProductController extends Controller
             'brand_name' => ['nullable', 'string', 'max:120'],
             'price' => [$required, 'numeric', 'min:1', 'max:100000000'],
             'compare_at_price' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
+            // Seller's shipping estimate for this item (also covers a return trip). Empty = store fee.
+            'shipping_fee' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
             'sale_ends_at' => ['nullable', 'date', 'after:now'],
             'stock' => [$required, 'integer', 'min:0', 'max:100000'],
             'low_stock_threshold' => ['sometimes', 'integer', 'min:0', 'max:10000'],
@@ -335,6 +337,7 @@ class VendorProductController extends Controller
             'sku',
             'category_id',
             'price',
+            'shipping_fee',
             'compare_at_price',
             'sale_ends_at',
             'stock',

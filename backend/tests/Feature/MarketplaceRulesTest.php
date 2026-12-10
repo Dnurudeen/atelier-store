@@ -95,9 +95,20 @@ class MarketplaceRulesTest extends TestCase
         ]);
         $this->assertSame('cancelled', $cancelled->status);
 
-        $subOrderId = \App\Models\SubOrder::where('status', 'paid')->first()->id;
+        // Lifecycle: create package → ship with reference → buyer confirms delivery.
+        $paidSub = \App\Models\SubOrder::where('status', 'paid')->first();
+        $subOrderId = $paidSub->id;
         $this->withHeaders($this->authHeaders($vendor))
-            ->putJson('/api/v1/vendor/orders/'.$subOrderId, ['status' => 'delivered'])
+            ->postJson('/api/v1/vendor/orders/'.$subOrderId.'/package', ['shipping_method' => 'seller_courier'])
+            ->assertOk();
+        $this->withHeaders($this->authHeaders($vendor))
+            ->postJson('/api/v1/vendor/orders/'.$subOrderId.'/ship', ['carrier' => 'GIG', 'tracking_number' => 'GIG-9'])
+            ->assertOk();
+        $this->withHeaders($this->authHeaders($vendor))
+            ->getJson('/api/v1/vendor/statements')
+            ->assertJsonPath('data.pending', 0); // still in escrow until delivery is confirmed
+        $this->withHeaders($this->authHeaders($paidSub->order->user))
+            ->postJson('/api/v1/account/orders/'.$paidSub->order_id.'/sub-orders/'.$subOrderId.'/confirm-received')
             ->assertOk();
 
         $beforeSponsor = $this->withHeaders($this->authHeaders($vendor))

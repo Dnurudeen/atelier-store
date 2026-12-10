@@ -105,17 +105,24 @@ class SecurityHardeningTest extends TestCase
         $sub = $this->paidSubOrder($this->makeUser(), $product);
         $headers = $this->authHeaders($vendor);
 
-        $this->withHeaders($headers)->putJson('/api/v1/vendor/orders/'.$sub->id, ['status' => 'shipped', 'tracking_number' => 'GIG-1'])
+        // Skipping the package step is refused.
+        $this->withHeaders($headers)->putJson('/api/v1/vendor/orders/'.$sub->id, ['status' => 'shipped', 'carrier' => 'GIG', 'tracking_number' => 'GIG-1'])
+            ->assertStatus(422);
+        $this->withHeaders($headers)->putJson('/api/v1/vendor/orders/'.$sub->id, ['status' => 'ready_to_ship', 'shipping_method' => 'seller_courier'])
+            ->assertOk()->assertJsonPath('data.status', 'ready_to_ship');
+        $this->withHeaders($headers)->putJson('/api/v1/vendor/orders/'.$sub->id, ['status' => 'shipped', 'carrier' => 'GIG', 'tracking_number' => 'GIG-1'])
             ->assertOk()->assertJsonPath('data.status', 'shipped');
         $this->withHeaders($headers)->putJson('/api/v1/vendor/orders/'.$sub->id, ['status' => 'processing'])
             ->assertStatus(422);
         $this->withHeaders($headers)->putJson('/api/v1/vendor/orders/'.$sub->id, ['status' => 'cancelled'])
             ->assertStatus(422);
-        $this->withHeaders($headers)->putJson('/api/v1/vendor/orders/'.$sub->id, ['status' => 'delivered', 'tracking_number' => null])
-            ->assertOk()
-            ->assertJsonPath('data.status', 'delivered')
-            ->assertJsonPath('data.tracking_number', 'GIG-1');
+        // Sellers cannot self-declare delivery.
+        $this->withHeaders($headers)->putJson('/api/v1/vendor/orders/'.$sub->id, ['status' => 'delivered'])
+            ->assertStatus(422);
 
+        app(OrderService::class)->confirmDelivered($sub->fresh(), 'customer', 'buyer');
+        $this->assertSame('delivered', $sub->fresh()->status);
+        $this->assertSame('GIG-1', $sub->fresh()->tracking_number);
         $this->assertSame('delivered', $sub->order->fresh()->status);
     }
 
@@ -149,7 +156,7 @@ class SecurityHardeningTest extends TestCase
         $this->withHeaders($this->authHeaders($admin))->postJson('/api/v1/admin/statements/close')->assertOk();
         $this->assertNotNull($first->fresh()->statement_id);
 
-        app(OrderService::class)->transition($first->fresh(), 'returned', 'vendor');
+        app(OrderService::class)->transition($first->fresh(), 'returned', 'admin');
         $this->paidSubOrder($this->makeUser(), $product, ['status' => 'delivered', 'subtotal' => 30000, 'total' => 30000, 'vendor_earning' => 30000]);
 
         $this->assertSame(20000.0, app(\App\Services\StatementService::class)->pending($store));

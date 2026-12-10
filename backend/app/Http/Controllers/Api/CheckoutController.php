@@ -16,6 +16,8 @@ use App\Services\OrderService;
 use App\Services\PaystackService;
 use App\Services\VoucherService;
 use App\Support\OrderStatus;
+use App\Support\PayOnDelivery;
+use App\Support\Shipping;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -51,7 +53,9 @@ class CheckoutController extends Controller
             'shipping_address.country' => ['nullable', 'string', 'max:120'],
             'callback_url' => ['nullable', 'url', 'max:500'],
             'coupon_code' => ['nullable', 'string', 'max:60'],
+            'payment_method' => ['nullable', 'in:paystack,prepaid,pay_on_delivery'],
         ]);
+        $payOnDelivery = ($data['payment_method'] ?? 'paystack') === Order::PAY_ON_DELIVERY;
 
         $user = $request->user();
         $commissionRate = (float) Setting::getValue('commission_rate', 10);
@@ -84,7 +88,7 @@ class CheckoutController extends Controller
 
         $couponCode = $data['coupon_code'] ?? null;
 
-        $order = DB::transaction(function () use ($lines, $user, $commissionRate, $shipping, $address, $couponCode) {
+        $order = DB::transaction(function () use ($lines, $user, $commissionRate, $shipping, $address, $couponCode, $payOnDelivery) {
             $grouped = [];
             $subtotal = 0;
 
@@ -141,10 +145,17 @@ class CheckoutController extends Controller
                 $grouped[$storeId]['subtotal'] += $lineTotal;
             }
 
+            if ($payOnDelivery) {
+                $pod = PayOnDelivery::availability(array_map(fn ($g) => $g['store'], array_values($grouped)));
+                if (! $pod['available']) {
+                    throw ValidationException::withMessages(['payment_method' => [$pod['reason'] ?? 'Pay on delivery is not available for this order.']]);
+                }
+            }
+
             $shippingTotal = 0;
             $shippingByStore = [];
             foreach ($grouped as $storeId => $group) {
-                $shippingByStore[$storeId] = (float) ($group['store']->shipping_fee ?? 0);
+                $shippingByStore[$storeId] = Shipping::forPackage(array_map(fn ($l) => $l['product'], $group['items']), $group['store']);
                 $shippingTotal += $shippingByStore[$storeId];
             }
 
@@ -163,7 +174,8 @@ class CheckoutController extends Controller
                 'user_id' => $user->id,
                 'address_id' => $address?->id,
                 'status' => OrderStatus::PENDING,
-                'payment_status' => 'pending',
+                'payment_status' => $payOnDelivery ? Order::COD_PENDING : 'pending',
+                'payment_method' => $payOnDelivery ? Order::PAY_ON_DELIVERY : Order::PREPAID,
                 'subtotal' => $subtotal,
                 'shipping_total' => $shippingTotal,
                 'discount_total' => $discount,
@@ -178,21 +190,25 @@ class CheckoutController extends Controller
 
             foreach ($grouped as $group) {
                 $store = $group['store'];
-                $ship = (float) ($store->shipping_fee ?? 0);
+                $ship = $shippingByStore[$store->id];
                 $storeSubtotal = $group['subtotal'];
                 $commission = round($storeSubtotal * ($commissionRate / 100), 2);
+                $storeDiscount = (float) ($voucher['per_store'][$store->id] ?? 0);
 
                 $subOrder = SubOrder::create([
                     'order_id' => $order->id,
                     'store_id' => $store->id,
-                    'status' => OrderStatus::PENDING,
+                    // Pay-on-delivery orders go straight to the seller; prepaid ones wait for payment.
+                    'status' => $payOnDelivery ? OrderStatus::PAID : OrderStatus::PENDING,
                     'subtotal' => $storeSubtotal,
                     'shipping_fee' => $ship,
                     // Platform-funded: the seller's earning is unaffected by vouchers.
-                    'discount' => (float) ($voucher['per_store'][$store->id] ?? 0),
+                    'discount' => $storeDiscount,
                     'total' => $storeSubtotal + $ship,
                     'commission' => $commission,
                     'vendor_earning' => $storeSubtotal + $ship - $commission,
+                    // Cash the courier collects from the buyer for this package.
+                    'cod_amount' => $payOnDelivery ? max(0, round($storeSubtotal + $ship - $storeDiscount, 2)) : 0,
                 ]);
 
                 foreach ($group['items'] as $line) {
@@ -210,10 +226,10 @@ class CheckoutController extends Controller
                 }
             }
 
-            $reference = 'atk_'.Str::lower(Str::random(20));
+            $reference = ($payOnDelivery ? 'cod_' : 'atk_').Str::lower(Str::random(20));
             Payment::create([
                 'order_id' => $order->id,
-                'provider' => 'paystack',
+                'provider' => $payOnDelivery ? 'cod' : 'paystack',
                 'reference' => $reference,
                 'amount' => $order->total,
                 'currency' => 'NGN',
@@ -222,8 +238,33 @@ class CheckoutController extends Controller
             $order->paystack_reference = $reference;
             $order->save();
 
+            if ($payOnDelivery) {
+                $this->vouchers->redeem($order);
+                foreach ($order->subOrders()->with('items')->get() as $sub) {
+                    foreach ($sub->items as $item) {
+                        Product::where('id', $item->product_id)->increment('sold_count', $item->quantity);
+                    }
+                }
+                $order->syncStatus();
+            }
+
             return $order->load('subOrders.items', 'payment');
         });
+
+        if ($payOnDelivery) {
+            $this->announcePlacedOrder($order, false);
+
+            return response()->json([
+                'data' => [
+                    'order' => $order->fresh(['subOrders.items', 'payment']),
+                    'payment' => $order->payment,
+                    'payment_method' => Order::PAY_ON_DELIVERY,
+                    'authorization_url' => null,
+                    'reference' => $order->paystack_reference,
+                    'demo' => false,
+                ],
+            ]);
+        }
 
         $split = $this->buildSplit($order);
 
@@ -380,18 +421,31 @@ class CheckoutController extends Controller
 
             $order->syncStatus();
             $paidOrder = $order;
-
-            InboxNotification::notify($order->user_id, 'order', 'Order confirmed', "We received your payment for order {$order->order_number}. Sellers are preparing your items.", '/account/orders/'.$order->id);
-            foreach ($order->subOrders()->with('store')->get() as $sub) {
-                InboxNotification::notify($sub->store?->user_id, 'order', 'New paid order', "Order {$order->order_number}: please process and ship within 2 business days.", '/vendor/orders/'.$sub->id);
-            }
         });
 
-        if ($paidOrder && $paidOrder->user?->email) {
+        if ($paidOrder) {
+            $this->announcePlacedOrder($paidOrder, true);
+        }
+    }
+
+    /** Tell the customer and each seller about a confirmed order, and email the receipt. */
+    private function announcePlacedOrder(Order $order, bool $prepaid): void
+    {
+        $order->loadMissing('user');
+        InboxNotification::notify($order->user_id, 'order', 'Order confirmed', $prepaid
+            ? "We received your payment for order {$order->order_number}. Sellers are preparing your items."
+            : "Order {$order->order_number} is confirmed. Pay the delivery agent when each package arrives.", '/account/orders/'.$order->id);
+        foreach ($order->subOrders()->with('store')->get() as $sub) {
+            InboxNotification::notify($sub->store?->user_id, 'order', $prepaid ? 'New paid order' : 'New pay-on-delivery order',
+                "Order {$order->order_number}: please create the package and ship within 2 business days."
+                .($prepaid ? '' : ' Collect ₦'.number_format((float) $sub->cod_amount).' on delivery.'), '/vendor/orders/'.$sub->id);
+        }
+
+        if ($order->user?->email) {
             try {
-                Mail::to($paidOrder->user->email)->send(new OrderPaidMail($paidOrder));
+                Mail::to($order->user->email)->send(new OrderPaidMail($order));
             } catch (\Throwable $e) {
-                Log::warning('Order mail failed', ['order' => $paidOrder->id, 'error' => $e->getMessage()]);
+                Log::warning('Order mail failed', ['order' => $order->id, 'error' => $e->getMessage()]);
             }
         }
     }
