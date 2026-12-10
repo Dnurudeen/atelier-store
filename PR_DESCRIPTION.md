@@ -41,5 +41,3 @@ colours and makes the backend production-ready.
 - **Known gap:** Paystack sub-account creation sends the bank name, not the bank code, so automatic split payments
   won't work in live mode yet; sellers are paid via weekly statements.
 - Terms and Privacy pages are templates and need legal review.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
