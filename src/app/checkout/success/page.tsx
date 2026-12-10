@@ -34,7 +34,7 @@ function SuccessContent() {
         if (cancelled) return;
         setOrder(res.data);
         setError("");
-        if (res.data.payment_status === "paid") {
+        if (res.data.payment_status === "paid" || res.data.payment_status === "cod_pending") {
           clearCart();
           sessionStorage.removeItem(PENDING_KEY);
         } else if (res.data.payment_status === "pending" && attempts < 4) {
@@ -68,13 +68,16 @@ function SuccessContent() {
   if (loading) return <PageLoader label="Confirming your payment" />;
 
   const status = order?.payment_status;
-  const paid = status === "paid";
+  const cod = status === "cod_pending";
+  const paid = status === "paid" || cod;
   const pending = status === "pending";
 
   const Icon = paid ? CheckCircle2 : pending ? Clock : XCircle;
   const tone = paid ? "text-emerald-600" : pending ? "text-amber-500" : "text-crimson";
   const title = paid ? "Thank you for your order!" : pending ? "We're confirming your payment" : "Payment not completed";
-  const message = paid
+  const message = cod
+    ? `Your order is confirmed. Pay ${formatNaira(order?.total ?? 0)} to the delivery agent when your package${(order?.sub_orders?.length ?? 1) > 1 ? "s arrive" : " arrives"}. Check the items before you pay.`
+    : paid
     ? "We've emailed your receipt. Sellers are preparing your items and you'll get updates as each package ships."
     : pending
       ? "This usually takes a moment. You can safely leave this page. Your order will update automatically."
@@ -92,7 +95,7 @@ function SuccessContent() {
             <dl className="mx-auto mt-6 grid max-w-sm grid-cols-2 gap-y-2 rounded-md bg-surface p-4 text-left text-sm">
               <dt className="text-muted">Order number</dt>
               <dd className="text-right font-semibold">{order.order_number}</dd>
-              <dt className="text-muted">Total</dt>
+              <dt className="text-muted">{cod ? "Pay on delivery" : "Total"}</dt>
               <dd className="text-right font-semibold">{formatNaira(order.total)}</dd>
               <dt className="text-muted">Packages</dt>
               <dd className="text-right font-semibold">{order.sub_orders?.length ?? 1}</dd>

@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { api, type Product, type ProductVariant } from "@/lib/api";
 import { useAuthStore } from "@/store/auth";
 import { useCartStore, type LocalCartItem } from "@/store/cart";
+import { productShippingFee } from "@/lib/fulfilment";
 
 export type CheckoutAddressInput = {
   full_name: string;
@@ -19,7 +20,7 @@ export function mapCartToCheckoutPayload(
   items: LocalCartItem[],
   shippingAddress: CheckoutAddressInput | null,
   callbackUrl?: string,
-  options: { addressId?: number | null; couponCode?: string | null } = {}
+  options: { addressId?: number | null; couponCode?: string | null; paymentMethod?: "paystack" | "pay_on_delivery" } = {}
 ) {
   return {
     items: items.map((item) => ({
@@ -42,17 +43,21 @@ export function mapCartToCheckoutPayload(
           }
         : {}),
     ...(options.couponCode ? { coupon_code: options.couponCode } : {}),
+    ...(options.paymentMethod === "pay_on_delivery" ? { payment_method: "pay_on_delivery" } : {}),
     callback_url: callbackUrl,
   };
 }
 
-/** Rough client-side estimate (one flat fee per seller). The server quote is authoritative. */
+/**
+ * Rough client-side estimate: one package per seller, costing the highest per-product
+ * shipping estimate (store fee when a product has none). The server quote is authoritative.
+ */
 export function estimateCartShipping(items: LocalCartItem[]) {
   const fees = new Map<number, number>();
   for (const item of items) {
     const storeId = item.product.store?.id;
     if (!storeId) continue;
-    if (!fees.has(storeId)) fees.set(storeId, Number(item.product.store?.shipping_fee ?? 0));
+    fees.set(storeId, Math.max(fees.get(storeId) ?? 0, productShippingFee(item.product)));
   }
   return Array.from(fees.values()).reduce((sum, fee) => sum + fee, 0);
 }
@@ -76,7 +81,8 @@ export type QuoteLine = {
 
 export type CartQuote = {
   lines: QuoteLine[];
-  stores: { store: { id: number; name: string; slug: string; location?: string | null; logo?: string | null }; shipping_fee: number; subtotal: number }[];
+  stores: { store: { id: number; name: string; slug: string; location?: string | null; logo?: string | null; accepts_pay_on_delivery?: boolean }; shipping_fee: number; subtotal: number }[];
+  pay_on_delivery?: { available: boolean; reason: string | null; blocking_stores: string[] };
   subtotal: number;
   shipping_total: number;
   discount_total: number;

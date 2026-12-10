@@ -24,6 +24,7 @@ class UploadController extends Controller
         'store' => ['vendor', 'admin'],
         'avatar' => ['customer', 'vendor', 'admin'],
         'return' => ['customer', 'vendor', 'admin'],
+        'shipment' => ['vendor', 'admin'],
         'banner' => ['admin'],
         'category' => ['admin'],
         'brand' => ['admin'],

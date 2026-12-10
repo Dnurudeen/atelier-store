@@ -17,7 +17,9 @@ const MAP: Record<string, [string, Tone]> = {
   pending: ["Pending", "amber"],
   paid: ["Paid · to process", "sky"],
   processing: ["Processing", "sky"],
+  ready_to_ship: ["Ready to ship", "violet"],
   shipped: ["Shipped", "indigo"],
+  delivery_failed: ["Delivery failed", "rose"],
   delivered: ["Delivered", "emerald"],
   completed: ["Delivered", "emerald"],
   cancelled: ["Cancelled", "stone"],
@@ -28,6 +30,7 @@ const MAP: Record<string, [string, Tone]> = {
   failed: ["Failed", "rose"],
   abandoned: ["Not paid", "stone"],
   refund_due: ["Refund due", "rose"],
+  cod_pending: ["Pay on delivery", "amber"],
   success: ["Paid", "emerald"],
   // listings & stores
   draft: ["Draft", "stone"],

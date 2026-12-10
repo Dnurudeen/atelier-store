@@ -17,6 +17,7 @@ use App\Models\ReturnRequest;
 use App\Models\Review;
 use App\Models\Setting;
 use App\Models\ShipmentProvider;
+use App\Support\OrderStatus;
 use App\Models\Statement;
 use App\Models\Store;
 use App\Models\SubOrder;
@@ -356,6 +357,10 @@ class AdminController extends Controller
             'subOrders.returns',
             'subOrders.shipmentProvider:id,name,type,city,state',
         ])->findOrFail($id);
+        foreach ($order->subOrders as $sub) {
+            // Admins can also confirm delivery or record a return on behalf of logistics.
+            $sub->setAttribute('admin_transitions', $sub->status === OrderStatus::PENDING ? [] : OrderStatus::nextFor((string) $sub->status));
+        }
 
         return response()->json(['data' => $order]);
     }

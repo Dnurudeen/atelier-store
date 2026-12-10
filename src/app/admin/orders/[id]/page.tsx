@@ -16,7 +16,15 @@ import { formatNaira } from "@/lib/utils";
 
 type Detail = Order & { user?: { name: string; email: string; phone?: string } };
 
-const LABEL: Record<string, string> = { processing: "Processing", shipped: "Shipped", delivered: "Delivered", cancelled: "Cancel", returned: "Returned" };
+const LABEL: Record<string, string> = {
+  processing: "Processing",
+  ready_to_ship: "Ready to ship",
+  shipped: "Shipped",
+  delivery_failed: "Delivery failed",
+  delivered: "Delivered",
+  cancelled: "Cancel",
+  returned: "Returned",
+};
 
 export default function AdminOrderDetail() {
   const { id } = useParams<{ id: string }>();
@@ -92,7 +100,7 @@ export default function AdminOrderDetail() {
           }
           action={
             <div className="flex flex-wrap gap-1.5">
-              {(sub.allowed_transitions ?? []).map((to) => (
+              {(sub.admin_transitions ?? sub.allowed_transitions ?? []).map((to) => (
                 <Button key={to} size="sm" variant="outline" className={to === "cancelled" ? "border-crimson text-crimson" : ""} onClick={() => setEditing({ sub, to })}>
                   {LABEL[to] ?? to}
                 </Button>
@@ -117,9 +125,12 @@ export default function AdminOrderDetail() {
           ))}
           <div className="flex flex-wrap justify-between gap-2 px-4 py-2.5 text-muted">
             <span>
-              {sub.tracking_number ? `Tracking ${sub.tracking_number}` : "No tracking yet"}
+              {o.payment_method === "pay_on_delivery" ? `Pay on delivery ${formatNaira(sub.cod_amount ?? 0)}${Number(sub.cod_collected ?? 0) > 0 ? " (collected)" : ""} · ` : ""}
+              {sub.package_code ? `${sub.package_code} · ` : ""}
+              {sub.tracking_number ? `${sub.shipping_carrier ?? "Tracking"} ${sub.tracking_number}` : "No tracking yet"}
               {sub.shipped_at ? ` · shipped ${formatDate(sub.shipped_at)}` : ""}
-              {sub.delivered_at ? ` · delivered ${formatDate(sub.delivered_at)}` : ""}
+              {sub.delivered_at ? ` · delivered ${formatDate(sub.delivered_at)}${sub.delivery_confirmed_by ? ` (${sub.delivery_confirmed_by})` : ""}` : ""}
+              {sub.delivery_failure_reason ? ` · failed attempt: ${sub.delivery_failure_reason}` : ""}
               {sub.cancel_reason ? ` · cancelled: ${sub.cancel_reason}` : ""}
             </span>
             <span>
@@ -148,7 +159,7 @@ export default function AdminOrderDetail() {
             </Button>
             <Button
               loading={action.isPending}
-              disabled={editing?.to === "cancelled" && reason.trim().length < 3}
+              disabled={(editing?.to === "cancelled" || editing?.to === "delivery_failed") && reason.trim().length < 3}
               onClick={() =>
                 action.mutate(
                   { path: `/sub-orders/${editing!.sub.id}`, body: { status: editing!.to, reason: reason || undefined, tracking_number: tracking || undefined }, success: "Order updated" },
@@ -163,7 +174,7 @@ export default function AdminOrderDetail() {
       >
         <p className="mb-3 text-sm">This overrides the seller. The customer is notified.</p>
         {editing?.to === "shipped" && <Input label="Tracking number" value={tracking} onChange={(e) => setTracking(e.target.value)} />}
-        {editing?.to === "cancelled" && <Input label="Reason (shown to the customer)" value={reason} onChange={(e) => setReason(e.target.value)} />}
+        {(editing?.to === "cancelled" || editing?.to === "delivery_failed") && <Input label="Reason (shown to the customer)" value={reason} onChange={(e) => setReason(e.target.value)} />}
       </Modal>
     </div>
   );

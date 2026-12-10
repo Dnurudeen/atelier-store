@@ -29,7 +29,10 @@ export default function VendorDashboardPage() {
   const { stats, todo, series } = data;
   const last30 = series.reduce((s, d) => s + d.sales, 0);
   const tasks = [
-    { n: todo.to_process, label: "orders to process", href: "/vendor/orders?status=new", urgent: todo.late > 0, extra: todo.late ? `${todo.late} older than 2 days` : undefined },
+    { n: todo.to_process, label: "orders to package", href: "/vendor/orders?status=pending", urgent: todo.late > 0, extra: todo.late ? `${todo.late} pending for over 2 days` : undefined },
+    { n: todo.ready_to_ship ?? 0, label: "packages to ship (submit the shipping reference)", href: "/vendor/orders?status=ready_to_ship", urgent: (todo.ship_overdue ?? 0) > 0, extra: todo.ship_overdue ? `${todo.ship_overdue} ready for over 2 days` : undefined },
+    { n: todo.delivery_failed ?? 0, label: "failed deliveries to re-ship", href: "/vendor/orders?status=delivery_failed", urgent: true },
+    { n: todo.in_transit ?? 0, label: "packages awaiting delivery confirmation", href: "/vendor/orders?status=shipped" },
     { n: todo.returns, label: "return requests to handle", href: "/vendor/returns" },
     { n: todo.unanswered_reviews, label: "reviews without a reply", href: "/vendor/reviews" },
     { n: todo.rejected_products, label: "rejected products to fix", href: "/vendor/products?status=rejected", urgent: true },
@@ -50,7 +53,7 @@ export default function VendorDashboardPage() {
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi label="Sales (all time)" value={formatNaira(stats.sales)} hint={`${formatNaira(last30)} in the last 30 days`} />
-        <Kpi label="Orders" value={stats.orders} hint={`${todo.to_process} to process`} href="/vendor/orders" tone={todo.late ? "alert" : "default"} />
+        <Kpi label="Orders" value={stats.orders} hint={`${todo.to_process} to package · ${todo.ready_to_ship ?? 0} to ship`} href="/vendor/orders" tone={todo.late ? "alert" : "default"} />
         <Kpi label="Pending balance" value={formatNaira(stats.earnings)} hint="Paid when the week closes" href="/vendor/statements" tone="good" />
         <Kpi label="Products" value={stats.products} hint={`${data.followers} store follower${data.followers === 1 ? "" : "s"}`} href="/vendor/products" />
       </div>

@@ -6,7 +6,7 @@ import { AppImage } from "@/components/ui/app-image";
 import { api, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-export type UploadPurpose = "product" | "store" | "avatar" | "return" | "banner" | "category" | "brand";
+export type UploadPurpose = "product" | "store" | "avatar" | "return" | "shipment" | "banner" | "category" | "brand";
 
 const MAX_MB = 5;
 const TYPES = ["image/jpeg", "image/png", "image/webp"];

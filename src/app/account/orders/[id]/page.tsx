@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { FormEvent, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, ImagePlus, Truck, X } from "lucide-react";
+import { AlertTriangle, Check, ImagePlus, PackageCheck, Truck, X } from "lucide-react";
 import { AccountCard } from "@/components/account/account-card";
 import { ImageUploader } from "@/components/ui/image-uploader";
 import { AppImage } from "@/components/ui/app-image";
@@ -41,7 +41,8 @@ function Timeline({ sub }: { sub: DetailSub }) {
   }
   const steps = [
     { key: "placed", label: "Order placed", date: sub.created_at, done: true },
-    { key: "processing", label: "Being prepared", date: null, done: ["processing", "shipped", "delivered", "completed", "returned"].includes(sub.status) },
+    { key: "processing", label: "Being prepared", date: null, done: ["processing", "ready_to_ship", "shipped", "delivery_failed", "delivered", "completed", "returned"].includes(sub.status) },
+    { key: "ready_to_ship", label: "Packed", date: sub.ready_to_ship_at ?? null, done: Boolean(sub.ready_to_ship_at) || Boolean(sub.shipped_at) },
     { key: "shipped", label: "Shipped", date: sub.shipped_at, done: Boolean(sub.shipped_at) },
     { key: "delivered", label: "Delivered", date: sub.delivered_at, done: Boolean(sub.delivered_at) },
   ];
@@ -78,6 +79,7 @@ export default function OrderDetailPage() {
   const [cancelReason, setCancelReason] = useState("");
   const [returning, setReturning] = useState<{ sub: DetailSub; item: DetailItem } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState<DetailSub | null>(null);
 
   const refresh = () => {
     void client.invalidateQueries({ queryKey: ["order"] });
@@ -100,6 +102,21 @@ export default function OrderDetailPage() {
     }
   }
 
+  async function confirmReceived() {
+    if (!confirming || !order) return;
+    setBusy(true);
+    try {
+      const res = await api<{ message: string }>(`/account/orders/${order.id}/sub-orders/${confirming.id}/confirm-received`, { method: "POST" });
+      toast.success(res.message);
+      setConfirming(null);
+      refresh();
+    } catch (err) {
+      toast.error(errorMessage(err, "Could not confirm delivery."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (isLoading) return <AccountCard title="Order details"><ListSkeleton rows={4} /></AccountCard>;
   if (error || !order) {
     return (
@@ -112,6 +129,8 @@ export default function OrderDetailPage() {
   }
 
   const subs = order.sub_orders as DetailSub[];
+  const cod = order.payment_method === "pay_on_delivery";
+  const live = order.payment_status === "paid" || order.payment_status === "cod_pending";
   const address = order.shipping_snapshot;
   const itemCount = subs.reduce((n, s) => n + s.items.reduce((m, i) => m + i.quantity, 0), 0);
 
@@ -136,7 +155,10 @@ export default function OrderDetailPage() {
           <p className="mt-0.5">
             Total: <span className="font-bold">{formatNaira(order.total)}</span>
           </p>
-          {order.payment_status !== "paid" && (
+          {cod && order.payment_status === "cod_pending" && (
+            <p className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-amber-900">Pay on delivery: pay the delivery agent when each package arrives. Check the items before you pay.</p>
+          )}
+          {!live && (
             <p className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-amber-900">
               {order.payment_status === "pending" ? "Payment not confirmed yet. Unpaid orders are cancelled after 30 minutes." : "This order was not paid, so nothing was charged."}
             </p>
@@ -158,14 +180,32 @@ export default function OrderDetailPage() {
                     "seller"
                   )}
                 </span>
-                <StatusBadge status={order.payment_status === "paid" ? sub.status : order.payment_status} label={order.payment_status === "paid" && sub.status === "paid" ? "Confirmed" : undefined} />
+                <StatusBadge status={live ? sub.status : order.payment_status} label={live && sub.status === "paid" ? "Confirmed" : live && sub.status === "ready_to_ship" ? "Packed" : undefined} />
               </div>
               <div className="px-3 pt-3">
                 <Timeline sub={sub} />
                 {sub.tracking_number && (
                   <p className="mt-1 flex items-center gap-1.5 text-[13px]">
-                    <Truck size={14} className="text-burgundy" /> Tracking number: <span className="font-semibold">{sub.tracking_number}</span>
+                    <Truck size={14} className="text-burgundy" /> {sub.shipping_carrier ? `${sub.shipping_carrier} · ` : ""}Tracking number: <span className="font-semibold">{sub.tracking_number}</span>
                   </p>
+                )}
+                {sub.status === "delivery_failed" && (
+                  <p className="mt-2 flex items-start gap-1.5 rounded-md bg-rose-50 p-2 text-[13px] text-rose-900">
+                    <AlertTriangle size={14} className="mt-0.5 shrink-0" /> A delivery attempt failed{sub.delivery_failure_reason ? `: ${sub.delivery_failure_reason}` : ""}. The seller will try again.
+                  </p>
+                )}
+                {cod && Number(sub.cod_amount ?? 0) > 0 && !["cancelled", "delivered", "completed", "returned"].includes(sub.status) && (
+                  <p className="mt-1 text-[13px]">
+                    Pay on delivery: <span className="font-semibold">{formatNaira(sub.cod_amount ?? 0)}</span>
+                  </p>
+                )}
+                {sub.can_confirm_received && (
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md bg-surface-warm p-2.5 text-[13px]">
+                    <span>Got this package? Confirm it, or scan the QR code on its label.</span>
+                    <Button size="sm" onClick={() => setConfirming(sub)}>
+                      <PackageCheck size={15} /> Confirm received
+                    </Button>
+                  </div>
                 )}
               </div>
               <ul className="divide-y divide-border">
@@ -224,7 +264,7 @@ export default function OrderDetailPage() {
           <div className="rounded-md border border-border">
             <p className="border-b border-border px-3 py-2 text-[12px] font-bold tracking-wide uppercase">Payment information</p>
             <dl className="space-y-1 p-3 text-[13px]">
-              <div className="flex justify-between"><dt className="text-muted">Payment method</dt><dd>Paystack</dd></div>
+              <div className="flex justify-between"><dt className="text-muted">Payment method</dt><dd>{cod ? "Pay on delivery" : "Paystack"}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">Items total</dt><dd>{formatNaira(order.subtotal)}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">Delivery fees</dt><dd>{formatNaira(order.shipping_total)}</dd></div>
               {Number(order.discount_total) > 0 && (
@@ -250,6 +290,27 @@ export default function OrderDetailPage() {
           </div>
         </div>
       </AccountCard>
+
+      <Modal
+        open={Boolean(confirming)}
+        onClose={() => setConfirming(null)}
+        title="Confirm you received this package"
+        size="sm"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setConfirming(null)}>
+              Not yet
+            </Button>
+            <Button onClick={() => void confirmReceived()} loading={busy}>
+              Yes, I received it
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm">
+          Only confirm once the package is in your hands and you&apos;ve checked the items. This releases payment to {confirming?.store?.name ?? "the seller"}. You can still request a return within 7 days.
+        </p>
+      </Modal>
 
       <Modal
         open={Boolean(cancelling)}

@@ -148,6 +148,7 @@ export type Store = {
   status: "pending" | "approved" | "rejected" | "suspended";
   status_reason?: string | null;
   shipping_fee?: number | string;
+  accepts_pay_on_delivery?: boolean;
   bank_name?: string | null;
   account_number?: string | null;
   account_number_masked?: string | null;
@@ -210,6 +211,8 @@ export type Product = {
   specs?: SpecRow[] | Record<string, string | undefined> | null;
   spec_list?: SpecRow[];
   price: number | string;
+  /** Seller's shipping estimate for this item; null uses the store's flat fee. */
+  shipping_fee?: number | string | null;
   compare_at_price?: number | string | null;
   sale_ends_at?: string | null;
   stock: number;
@@ -322,7 +325,9 @@ export type OrderStatus =
   | "pending"
   | "paid"
   | "processing"
+  | "ready_to_ship"
   | "shipped"
+  | "delivery_failed"
   | "delivered"
   | "cancelled"
   | "returned"
@@ -357,6 +362,8 @@ export type SubOrder = {
   store?: Store;
   status: OrderStatus | string;
   allowed_transitions?: string[];
+  /** Admin order view only: every next status the state machine allows. */
+  admin_transitions?: string[];
   shipping_fee: number | string;
   discount?: number | string;
   subtotal: number | string;
@@ -364,6 +371,22 @@ export type SubOrder = {
   commission?: number | string;
   vendor_earning?: number | string;
   tracking_number?: string | null;
+  shipping_carrier?: string | null;
+  shipping_method?: "drop_off" | "seller_courier" | null;
+  shipping_proof_url?: string | null;
+  shipment_provider_id?: number | null;
+  shipment_provider?: ShipmentProvider | null;
+  package_code?: string | null;
+  ready_to_ship_at?: string | null;
+  delivery_failed_at?: string | null;
+  delivery_attempts?: number;
+  delivery_failure_reason?: string | null;
+  delivery_confirmed_by?: "buyer" | "admin" | "auto" | string | null;
+  cod_amount?: number | string;
+  cod_collected?: number | string;
+  refund_amount?: number;
+  buyer_contact_visible?: boolean;
+  can_confirm_received?: boolean;
   shipped_at?: string | null;
   delivered_at?: string | null;
   returned_at?: string | null;
@@ -375,6 +398,18 @@ export type SubOrder = {
   items: OrderItem[];
   returns?: ReturnRequest[];
   order?: Order;
+};
+
+export type ShipmentProvider = {
+  id: number;
+  name: string;
+  type: "drop_off" | "courier";
+  address?: string | null;
+  city?: string | null;
+  state?: string | null;
+  opening_hours?: string | null;
+  supports_pay_on_delivery?: boolean;
+  is_active?: boolean;
 };
 
 export type ShippingSnapshot = {
@@ -402,7 +437,8 @@ export type Order = {
   order_number: string;
   user_id?: number;
   status: OrderStatus | string;
-  payment_status: "pending" | "paid" | "failed" | "abandoned" | "refund_due" | string;
+  payment_status: "pending" | "paid" | "failed" | "abandoned" | "refund_due" | "cod_pending" | string;
+  payment_method?: "prepaid" | "pay_on_delivery" | string;
   subtotal: number | string;
   shipping_total: number | string;
   discount_total?: number | string;

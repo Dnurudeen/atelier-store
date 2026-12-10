@@ -10,7 +10,18 @@ export type VendorOverview = {
   series: { date: string; sales: number; orders: number }[];
   top_products: { product_id: number; product_name: string; units: number; revenue: number }[];
   low_stock: Pick<Product, "id" | "name" | "slug" | "stock" | "low_stock_threshold" | "status">[];
-  todo: { to_process: number; late: number; returns: number; unanswered_reviews: number; rejected_products: number; pending_products: number };
+  todo: {
+    to_process: number;
+    late: number;
+    ready_to_ship?: number;
+    ship_overdue?: number;
+    in_transit?: number;
+    delivery_failed?: number;
+    returns: number;
+    unanswered_reviews: number;
+    rejected_products: number;
+    pending_products: number;
+  };
   followers: number;
 };
 
@@ -24,6 +35,38 @@ export function useVendorOverview() {
     staleTime: 30_000,
   });
 }
+
+export type ShippingLabelData = {
+  id: number;
+  status: string;
+  package_code: string;
+  scan_token: string;
+  scan_url: string;
+  sorting_code: string;
+  order_number: string;
+  order_date: string;
+  payment_type: "prepaid" | "pay_on_delivery";
+  amount_to_collect: number;
+  shipping_method: "drop_off" | "seller_courier" | null;
+  origin: { name: string; address?: string | null; city?: string | null; state?: string | null; opening_hours?: string | null };
+  destination: { city?: string | null; state?: string | null };
+  ship_to: { name?: string | null; phone?: string | null; address?: string | null; city?: string | null; state?: string | null; postal_code?: string | null };
+  sold_by: string;
+  items: { name: string; variant?: string | null; quantity: number }[];
+  carrier?: string | null;
+  tracking_number?: string | null;
+};
+
+export type VendorTransaction = {
+  type: "sale" | "commission" | "cod" | "clawback" | "shipping_kept" | "return" | "sponsored" | "payout";
+  label: string;
+  reference: string | null;
+  amount: number;
+  date: string | null;
+  link: string;
+  settled: boolean;
+  note: string | null;
+};
 
 /** Generic Seller Center list query. */
 export function useVendorQuery<T>(key: string, path: string, enabled = true) {

@@ -86,7 +86,7 @@ async function ProductDetail({ params }: PageProps) {
           </div>
 
           <div className="space-y-4">
-            <DeliveryCard store={product.store} />
+            <DeliveryCard store={product.store} shippingFee={product.shipping_fee} />
             {product.store && <SellerCard store={product.store} followers={product.followers_count ?? 0} />}
           </div>
         </div>

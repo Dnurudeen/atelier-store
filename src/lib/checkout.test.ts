@@ -94,6 +94,16 @@ describe("estimateCartShipping", () => {
     expect(estimateCartShipping(items)).toBe(5500);
   });
 
+  it("charges each seller's highest product shipping estimate", () => {
+    const store = { id: 1, name: "A", slug: "a", status: "approved", shipping_fee: 2500 } as Product["store"];
+    const items = [
+      cartItem({ product: product({ id: 1, name: "Small", price: 1000, store, shipping_fee: 1000 }), quantity: 1 }),
+      cartItem({ product: product({ id: 2, name: "Big", price: 1000, store, shipping_fee: 7000 }), quantity: 1 }),
+      cartItem({ product: product({ id: 3, name: "Plain", price: 1000, store }), quantity: 1 }),
+    ];
+    expect(estimateCartShipping(items)).toBe(7000);
+  });
+
   it("returns 0 when stores are missing", () => {
     const items = [
       cartItem({

@@ -73,6 +73,7 @@ export function ProductForm({ product }: { product?: Product }) {
   const router = useRouter();
   const client = useQueryClient();
   const storeApproved = useAuthStore((s) => s.user?.store?.status === "approved");
+  const storeShippingFee = useAuthStore((s) => (s.user?.store?.shipping_fee !== undefined && s.user?.store?.shipping_fee !== null ? Number(s.user.store.shipping_fee) : null));
   const { data: categories = [] } = useCategories();
   const { data: brands = [] } = useQuery({
     queryKey: ["brands"],
@@ -327,6 +328,17 @@ export function ProductForm({ product }: { product?: Product }) {
       </Panel>
 
       <Panel title="6. Shipping details" bodyClassName="grid gap-4 p-4 sm:grid-cols-2 md:grid-cols-4">
+        <div className="sm:col-span-2 md:col-span-4" data-error={Boolean(errors.shipping_fee)}>
+          <Input
+            label="Shipping cost (₦)"
+            inputMode="decimal"
+            value={d.shipping_fee}
+            onChange={(e) => set("shipping_fee", e.target.value.replace(/[^\d.]/g, ""))}
+            error={errors.shipping_fee}
+            placeholder={storeShippingFee !== null ? `${storeShippingFee} (your store default)` : "Your store default"}
+            hint="What it costs you to deliver this item anywhere in Nigeria. Customers see it before they buy, and it covers the return trip if the item comes back. Leave empty to use your store's default."
+          />
+        </div>
         <Input label="Weight (kg)" inputMode="decimal" value={d.weight_kg} onChange={(e) => set("weight_kg", e.target.value.replace(/[^\d.]/g, ""))} hint="Packed weight" />
         <Input label="Length (cm)" inputMode="decimal" value={d.length_cm} onChange={(e) => set("length_cm", e.target.value.replace(/[^\d.]/g, ""))} />
         <Input label="Width (cm)" inputMode="decimal" value={d.width_cm} onChange={(e) => set("width_cm", e.target.value.replace(/[^\d.]/g, ""))} />

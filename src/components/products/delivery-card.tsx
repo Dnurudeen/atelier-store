@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
-import { MapPin, PackageCheck, RotateCcw, Truck } from "lucide-react";
+import { Banknote, MapPin, PackageCheck, RotateCcw, Truck } from "lucide-react";
 import type { Store } from "@/lib/api";
 import { formatDeliveryRange, NIGERIAN_STATES } from "@/lib/nigeria";
+import { productShippingFee } from "@/lib/fulfilment";
 import { formatNaira } from "@/lib/utils";
 
 const KEY = "atelier-delivery-state";
@@ -16,9 +17,10 @@ function subscribe(cb: () => void) {
 }
 
 /** Jumia "Delivery & Returns" box: choose your state, see fee and expected dates. */
-export function DeliveryCard({ store }: { store?: Store | null }) {
+export function DeliveryCard({ store, shippingFee }: { store?: Store | null; shippingFee?: number | string | null }) {
   const state = useSyncExternalStore(subscribe, () => localStorage.getItem(KEY) || "Lagos", () => "Lagos");
-  const fee = Number(store?.shipping_fee ?? 0);
+  // The seller's shipping estimate for this item, or their store default.
+  const fee = productShippingFee({ shipping_fee: shippingFee, store });
   const range = useSyncExternalStore(subscribe, () => formatDeliveryRange(store?.location, state), () => "");
 
   function choose(value: string) {
@@ -52,7 +54,7 @@ export function DeliveryCard({ store }: { store?: Store | null }) {
             <p className="font-semibold">Door Delivery</p>
             <p className="text-muted">
               Delivery fee <span className="font-semibold text-foreground">{fee > 0 ? formatNaira(fee) : "Free"}</span>
-              <span className="text-muted"> · from seller rates</span>
+              <span className="text-muted"> · set by the seller</span>
             </p>
             {range && (
               <p className="mt-0.5 text-muted">
@@ -61,6 +63,16 @@ export function DeliveryCard({ store }: { store?: Store | null }) {
             )}
           </div>
         </div>
+
+        {store?.accepts_pay_on_delivery && (
+          <div className="flex gap-2.5">
+            <Banknote size={20} className="mt-0.5 shrink-0 text-burgundy" />
+            <div>
+              <p className="font-semibold">Pay on delivery available</p>
+              <p className="text-muted">Pay the delivery agent when your package arrives.</p>
+            </div>
+          </div>
+        )}
 
         <div className="flex gap-2.5">
           <PackageCheck size={20} className="mt-0.5 shrink-0 text-burgundy" />

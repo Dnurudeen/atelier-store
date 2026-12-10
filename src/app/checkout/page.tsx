@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, CreditCard, Lock, MapPin, Truck } from "lucide-react";
+import { AlertTriangle, Banknote, CheckCircle2, CreditCard, Lock, MapPin, Truck } from "lucide-react";
 import { AddressForm } from "@/components/account/address-form";
 import { BrandLogo } from "@/components/brand/logo";
 import { AppImage } from "@/components/ui/app-image";
@@ -17,7 +17,7 @@ import { cn, formatNaira } from "@/lib/utils";
 import { useAuthStore } from "@/store/auth";
 import { useCartStore } from "@/store/cart";
 
-type CheckoutResponse = { data: { authorization_url: string | null; reference: string; demo?: boolean } };
+type CheckoutResponse = { data: { authorization_url: string | null; reference: string; demo?: boolean; payment_method?: string } };
 
 const PENDING_KEY = "atelier-pending-checkout";
 
@@ -50,6 +50,7 @@ function CheckoutInner() {
   const [addressId, setAddressId] = useState<number | null>(null);
   const [editingAddress, setEditingAddress] = useState<"new" | "pick" | null>(null);
   const [paying, setPaying] = useState(false);
+  const [method, setMethod] = useState<"paystack" | "pay_on_delivery">("paystack");
   const [error, setError] = useState("");
 
   const { data: quote, isFetching: quoting } = useCartQuote(coupon);
@@ -70,6 +71,8 @@ function CheckoutInner() {
 
   const showAddressForm = editingAddress === "new" || (!loadingAddresses && addresses?.length === 0);
   const blocking = quote?.lines.some((l) => l.issue && l.issue !== "limited_stock");
+  const podAvailable = Boolean(quote?.pay_on_delivery?.available);
+  const payMethod = method === "pay_on_delivery" && podAvailable ? "pay_on_delivery" : "paystack";
 
   async function placeOrder() {
     if (!selected) {
@@ -80,8 +83,13 @@ function CheckoutInner() {
     setError("");
     try {
       const callbackUrl = `${window.location.origin}/checkout/success`;
-      const payload = mapCartToCheckoutPayload(items, null, callbackUrl, { addressId: selected.id, couponCode: quote?.voucher ? coupon : null });
+      const payload = mapCartToCheckoutPayload(items, null, callbackUrl, { addressId: selected.id, couponCode: quote?.voucher ? coupon : null, paymentMethod: payMethod });
       const res = await api<CheckoutResponse>("/checkout", { method: "POST", body: payload });
+      if (res.data.payment_method === "pay_on_delivery") {
+        // Nothing to pay online: the order is confirmed and paid to the delivery agent.
+        router.push(`/checkout/success?reference=${encodeURIComponent(res.data.reference)}`);
+        return;
+      }
       if (!res.data.authorization_url) throw { message: "Payment could not be started. Please try again." };
       // The cart is cleared only after the payment is confirmed (see /checkout/success).
       sessionStorage.setItem(PENDING_KEY, res.data.reference);
@@ -243,15 +251,39 @@ function CheckoutInner() {
           </Step>
 
           <Step n={3} title="Payment method" done>
-            <label className="flex items-start gap-3 rounded-md border border-crimson bg-crimson/5 p-3 text-sm">
-              <input type="radio" checked readOnly className="mt-1 accent-[var(--crimson)]" />
-              <span>
-                <span className="flex items-center gap-1.5 font-semibold">
-                  <CreditCard size={16} /> Pay now with Paystack
+            <div className="space-y-2">
+              <label className={`flex cursor-pointer items-start gap-3 rounded-md border p-3 text-sm ${payMethod === "paystack" ? "border-crimson bg-crimson/5" : "border-border"}`}>
+                <input type="radio" name="payment-method" checked={payMethod === "paystack"} onChange={() => setMethod("paystack")} className="mt-1 accent-[var(--crimson)]" />
+                <span>
+                  <span className="flex items-center gap-1.5 font-semibold">
+                    <CreditCard size={16} /> Pay now with Paystack
+                  </span>
+                  <span className="block text-[13px] text-muted">Card, bank transfer or USSD. You&apos;ll be redirected to Paystack&apos;s secure page.</span>
                 </span>
-                <span className="block text-[13px] text-muted">Card, bank transfer or USSD. You&apos;ll be redirected to Paystack&apos;s secure page.</span>
-              </span>
-            </label>
+              </label>
+              <label
+                className={`flex items-start gap-3 rounded-md border p-3 text-sm ${!podAvailable ? "cursor-not-allowed opacity-60" : "cursor-pointer"} ${payMethod === "pay_on_delivery" ? "border-crimson bg-crimson/5" : "border-border"}`}
+              >
+                <input
+                  type="radio"
+                  name="payment-method"
+                  disabled={!podAvailable}
+                  checked={payMethod === "pay_on_delivery"}
+                  onChange={() => setMethod("pay_on_delivery")}
+                  className="mt-1 accent-[var(--crimson)]"
+                />
+                <span>
+                  <span className="flex items-center gap-1.5 font-semibold">
+                    <Banknote size={16} /> Pay on delivery
+                  </span>
+                  <span className="block text-[13px] text-muted">
+                    {podAvailable
+                      ? "Pay the delivery agent in cash or by transfer when each package arrives. Check the items before you pay."
+                      : quote?.pay_on_delivery?.reason ?? "Not available for this order."}
+                  </span>
+                </span>
+              </label>
+            </div>
           </Step>
         </div>
 

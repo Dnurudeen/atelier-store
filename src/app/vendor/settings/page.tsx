@@ -36,6 +36,7 @@ function ProfileForm({ store }: { store: Store }) {
     bio: store.bio ?? "",
     location: store.location ?? "",
     shipping_fee: String(Number(store.shipping_fee ?? 0)),
+    accepts_pay_on_delivery: Boolean(store.accepts_pay_on_delivery),
     logo: store.logo ? [store.logo] : ([] as string[]),
     banner: store.banner ? [store.banner] : ([] as string[]),
   });
@@ -52,6 +53,7 @@ function ProfileForm({ store }: { store: Store }) {
         bio: form.bio || null,
         location: form.location || null,
         shipping_fee: Number(form.shipping_fee || 0),
+        accepts_pay_on_delivery: form.accepts_pay_on_delivery,
         logo: form.logo[0] ?? null,
         banner: form.banner[0] ?? null,
       });
@@ -82,14 +84,27 @@ function ProfileForm({ store }: { store: Store }) {
         <Textarea label="About your store" value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} rows={4} maxLength={2000} error={errors.bio} />
       </div>
       <Input
-        label="Delivery fee per order (₦)"
+        label="Default shipping cost (₦)"
         inputMode="numeric"
         value={form.shipping_fee}
         onChange={(e) => setForm({ ...form, shipping_fee: e.target.value.replace(/\D/g, "") })}
         error={errors.shipping_fee}
-        hint="Charged once per order from your store. Use 0 for free delivery."
+        hint="Used for products without their own shipping cost. Each package costs the highest shipping cost among its items. Use 0 for free delivery."
       />
-      <div />
+      <label className="flex cursor-pointer items-start gap-3 rounded-md border border-border p-3 text-[13px]">
+        <input
+          type="checkbox"
+          className="mt-0.5 h-4 w-4 accent-burgundy"
+          checked={form.accepts_pay_on_delivery}
+          onChange={(e) => setForm({ ...form, accepts_pay_on_delivery: e.target.checked })}
+        />
+        <span>
+          <span className="block font-semibold">Offer pay on delivery</span>
+          <span className="text-muted">
+            Turn on only if your courier or rider can collect cash from the customer. You keep the cash; Atelier&apos;s commission on these sales is deducted from your next earnings.
+          </span>
+        </span>
+      </label>
       <div>
         <p className="mb-1.5 text-[13px] font-medium text-foreground/80">Logo (square)</p>
         <ImageUploader value={form.logo} onChange={(v) => setForm({ ...form, logo: v.slice(-1) })} purpose="store" max={1} hint="Square image, at least 200×200 px." />

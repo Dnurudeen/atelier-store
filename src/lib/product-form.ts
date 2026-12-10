@@ -15,6 +15,8 @@ export type ProductDraft = {
   sku: string;
   price: string;
   compare_at_price: string;
+  /** Seller's shipping estimate (₦); empty uses the store's flat fee. */
+  shipping_fee: string;
   sale_ends_at: string;
   stock: string;
   low_stock_threshold: string;
@@ -43,6 +45,7 @@ export const EMPTY_DRAFT: ProductDraft = {
   sku: "",
   price: "",
   compare_at_price: "",
+  shipping_fee: "",
   sale_ends_at: "",
   stock: "1",
   low_stock_threshold: "5",
@@ -86,6 +89,7 @@ export function draftFromProduct(p: Product): ProductDraft {
     sku: str(p.sku),
     price: str(Number(p.price)),
     compare_at_price: p.compare_at_price ? str(Number(p.compare_at_price)) : "",
+    shipping_fee: p.shipping_fee !== null && p.shipping_fee !== undefined && p.shipping_fee !== "" ? str(Number(p.shipping_fee)) : "",
     sale_ends_at: p.sale_ends_at ? p.sale_ends_at.slice(0, 16) : "",
     stock: str(p.stock),
     low_stock_threshold: str(p.low_stock_threshold ?? 5),
@@ -124,6 +128,7 @@ export function validateDraft(d: ProductDraft, submitting: boolean): Record<stri
   if (!d.price || !Number.isFinite(price) || price < 1) e.price = "Enter a selling price.";
   if (d.compare_at_price && Number(d.compare_at_price) <= price) e.compare_at_price = "The old price must be higher than the selling price.";
   if (d.sale_ends_at && !d.compare_at_price) e.sale_ends_at = "Add an old price to run a timed sale.";
+  if (d.shipping_fee && (!Number.isFinite(Number(d.shipping_fee)) || Number(d.shipping_fee) < 0)) e.shipping_fee = "Enter a valid shipping cost.";
   if (!d.variants.length && (!d.stock || Number(d.stock) < 0)) e.stock = "Enter how many you have in stock.";
   if (d.variants.some((v) => v.stock === "" || Number(v.stock) < 0)) e.variants = "Enter stock for every option (0 if sold out).";
   if (submitting) {
@@ -148,6 +153,7 @@ export function payloadFromDraft(d: ProductDraft, status: "draft" | "published")
     sku: d.sku.trim() || null,
     price: Number(d.price),
     compare_at_price: num(d.compare_at_price),
+    shipping_fee: num(d.shipping_fee),
     sale_ends_at: d.sale_ends_at ? new Date(d.sale_ends_at).toISOString() : null,
     stock: d.variants.length ? d.variants.reduce((n, v) => n + Number(v.stock || 0), 0) : Number(d.stock || 0),
     low_stock_threshold: Number(d.low_stock_threshold || 5),

@@ -15,6 +15,8 @@ import {
   PlusCircle,
   RotateCcw,
   Settings,
+  ReceiptText,
+  ScanLine,
   ShoppingBag,
   Wallet,
 } from "lucide-react";
@@ -29,7 +31,7 @@ function StatusBanner() {
   const copy = store && store.status !== "approved" ? STORE_STATUS_COPY[store.status] : null;
   if (!copy) return null;
   return (
-    <div className={store?.status === "pending" ? "border-b border-amber-300 bg-amber-50 px-4 py-3 text-amber-900 md:px-6" : "border-b border-crimson/30 bg-crimson/5 px-4 py-3 text-crimson md:px-6"}>
+    <div className={store?.status === "pending" ? "print:hidden border-b border-amber-300 bg-amber-50 px-4 py-3 text-amber-900 md:px-6" : "print:hidden border-b border-crimson/30 bg-crimson/5 px-4 py-3 text-crimson md:px-6"}>
       <p className="text-sm font-semibold">{copy.title}</p>
       <p className="text-[13px]">
         {store?.status_reason ? `Reason: ${store.status_reason}. ` : ""}
@@ -55,7 +57,8 @@ function SellerFrame({ children }: { children: ReactNode }) {
     {
       title: "Sales",
       items: [
-        { href: "/vendor/orders", label: "Orders", icon: <ShoppingBag size={17} />, badge: todo?.to_process },
+        { href: "/vendor/orders", label: "Orders", icon: <ShoppingBag size={17} />, badge: (todo?.to_process ?? 0) + (todo?.ready_to_ship ?? 0) || undefined },
+        { href: "/scan", label: "Scan a package", icon: <ScanLine size={17} /> },
         { href: "/vendor/returns", label: "Returns", icon: <RotateCcw size={17} />, badge: todo?.returns },
         { href: "/vendor/reviews", label: "Reviews", icon: <MessageSquareText size={17} />, badge: todo?.unanswered_reviews },
       ],
@@ -73,6 +76,7 @@ function SellerFrame({ children }: { children: ReactNode }) {
     {
       title: "Store",
       items: [
+        { href: "/vendor/transactions", label: "Transactions", icon: <ReceiptText size={17} /> },
         { href: "/vendor/statements", label: "Earnings & payouts", icon: <Wallet size={17} /> },
         { href: "/vendor/notifications", label: "Notifications", icon: <Bell size={17} />, badge: account?.counts.unread },
         { href: "/vendor/settings", label: "Store settings", icon: <Settings size={17} /> },
