@@ -12,9 +12,9 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Scanning a package label. The QR on the label opens /scan/{token} on any phone:
- *  - the seller scans when handing it over → shipped (with their shipping reference),
+ * Scanning the QR code on a package label. It opens /scan/{token} on any phone:
  *  - the buyer scans when it arrives → delivered (releases the seller's earning),
+ *  - sellers ship by scanning the BARCODE instead (VendorController::scanBarcode),
  *  - an admin / logistics user can record shipped, delivered or a failed attempt.
  * The public lookup never reveals personal details.
  */
@@ -101,7 +101,8 @@ class ShipmentController extends Controller
     private function actionsFor(SubOrder $sub, ?string $role): array
     {
         return match ($role) {
-            'seller' => $sub->status === OrderStatus::READY_TO_SHIP || $sub->status === OrderStatus::DELIVERY_FAILED ? ['ship'] : [],
+            // Sellers ship by scanning the barcode; the QR code is only for the customer.
+            'seller' => [],
             'buyer' => in_array($sub->status, [OrderStatus::SHIPPED, OrderStatus::DELIVERY_FAILED], true) ? ['deliver'] : [],
             'admin' => array_values(array_filter([
                 in_array($sub->status, [OrderStatus::READY_TO_SHIP, OrderStatus::DELIVERY_FAILED], true) ? 'ship' : null,

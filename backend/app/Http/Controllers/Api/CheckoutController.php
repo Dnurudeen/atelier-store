@@ -98,6 +98,10 @@ class CheckoutController extends Controller
                 if ($product->status !== 'published' || $product->store?->status !== 'approved') {
                     abort(422, "{$product->name} is no longer available.");
                 }
+                if ($product->store->isOnHoliday()) {
+                    $until = $product->store->holiday_until ? ' until '.$product->store->holiday_until->format('j M') : '';
+                    abort(422, "{$product->store->name} is on holiday{$until}. Remove {$product->name} to continue.");
+                }
 
                 $quantity = $line['quantity'];
                 $unitPrice = (float) $product->price;

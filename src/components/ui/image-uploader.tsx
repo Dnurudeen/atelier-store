@@ -4,21 +4,29 @@ import { useRef, useState, type DragEvent } from "react";
 import { ChevronLeft, ChevronRight, ImagePlus, Loader2, Star, X } from "lucide-react";
 import { AppImage } from "@/components/ui/app-image";
 import { api, errorMessage } from "@/lib/api";
+import { downscaleImage } from "@/lib/image-resize";
 import { cn } from "@/lib/utils";
 
-export type UploadPurpose = "product" | "store" | "avatar" | "return" | "shipment" | "banner" | "category" | "brand";
+export type UploadPurpose = "product" | "store" | "avatar" | "return" | "shipment" | "verification" | "banner" | "category" | "brand";
 
 const MAX_MB = 5;
 const TYPES = ["image/jpeg", "image/png", "image/webp"];
 
-export async function uploadImage(file: File, purpose: UploadPurpose): Promise<string> {
-  if (!TYPES.includes(file.type)) throw { message: "Upload a JPG, PNG or WebP image." };
+/** Upload an image (shrunk in the browser first) and return the API's response data. */
+export async function uploadImageFile(original: File, purpose: UploadPurpose): Promise<{ url: string | null; path: string }> {
+  if (!TYPES.includes(original.type)) throw { message: "Upload a JPG, PNG or WebP image." };
+  // Phone photos are resized to 1600 px so they stay well under server upload limits.
+  const file = await downscaleImage(original);
   if (file.size > MAX_MB * 1024 * 1024) throw { message: `Images must be ${MAX_MB} MB or smaller.` };
   const form = new FormData();
   form.append("file", file);
   form.append("purpose", purpose);
-  const res = await api<{ data: { url: string } }>("/uploads", { method: "POST", formData: form });
-  return res.data.url;
+  const res = await api<{ data: { url: string | null; path: string } }>("/uploads", { method: "POST", formData: form });
+  return res.data;
+}
+
+export async function uploadImage(file: File, purpose: UploadPurpose): Promise<string> {
+  return (await uploadImageFile(file, purpose)).url ?? "";
 }
 
 /**

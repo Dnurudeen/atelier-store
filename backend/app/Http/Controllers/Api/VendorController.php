@@ -20,6 +20,14 @@ use Illuminate\Support\Str;
 
 class VendorController extends Controller
 {
+    use \App\Http\Controllers\Concerns\ScansBarcodes;
+
+    /** Barcode scan at hand-over: Ready to ship → Shipped (with the courier reference). */
+    public function scanBarcode(Request $request)
+    {
+        return $this->handleBarcodeScan($request, $this->storeOrFail($request)->id, 'vendor');
+    }
+
     public function __construct(
         private PaystackService $paystack,
         private SellerScoreService $scores,
@@ -566,6 +574,9 @@ class VendorController extends Controller
             'location' => ['nullable', 'string'],
             'shipping_fee' => ['nullable', 'numeric', 'min:0'],
             'accepts_pay_on_delivery' => ['sometimes', 'boolean'],
+            'on_holiday' => ['sometimes', 'boolean'],
+            'holiday_until' => ['nullable', 'date', 'after_or_equal:today'],
+            'holiday_message' => ['nullable', 'string', 'max:160'],
             'logo' => ['nullable', 'string', 'max:500', 'regex:#^(https?://|/)#i'],
             'banner' => ['nullable', 'string', 'max:500', 'regex:#^(https?://|/)#i'],
             'bank_name' => ['nullable', 'string'],
@@ -575,6 +586,10 @@ class VendorController extends Controller
 
         $bankChanged = collect(['bank_name', 'account_number', 'account_name'])
             ->contains(fn ($key) => array_key_exists($key, $data) && $data[$key] !== $store->{$key});
+        if (array_key_exists('on_holiday', $data) && ! $data['on_holiday']) {
+            $data['holiday_until'] = null;
+            $data['holiday_message'] = null;
+        }
         $store->fill($data);
         if ($bankChanged) {
             // New payout account: the old Paystack split account must not receive funds.

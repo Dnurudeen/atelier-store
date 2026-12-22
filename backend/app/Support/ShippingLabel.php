@@ -52,6 +52,34 @@ final class ShippingLabel
         ];
     }
 
+    /** What a barcode scan shows before/after shipping (no buyer contact details). */
+    public static function scanSummary(SubOrder $sub): array
+    {
+        $sub->loadMissing(['items', 'order', 'store']);
+        $ship = (array) ($sub->order?->shipping_snapshot ?? []);
+
+        return [
+            'id' => $sub->id,
+            'package_code' => $sub->package_code,
+            'status' => $sub->status,
+            'order_number' => $sub->order?->order_number,
+            'sold_by' => $sub->store?->name,
+            'destination' => ['city' => $ship['city'] ?? null, 'state' => $ship['state'] ?? null],
+            'items' => $sub->items->sum('quantity'),
+            'payment_type' => $sub->order?->isPayOnDelivery() ? 'pay_on_delivery' : 'prepaid',
+            'amount_to_collect' => $sub->order?->isPayOnDelivery() ? (float) $sub->cod_amount : 0.0,
+            'carrier' => $sub->shipping_carrier,
+            'tracking_number' => $sub->tracking_number,
+            'shipped_at' => $sub->shipped_at?->toIso8601String(),
+        ];
+    }
+
+    /** Barcode scanners and typing produce stray spaces/case; package codes are uppercase. */
+    public static function normaliseCode(string $code): string
+    {
+        return strtoupper(preg_replace('/\s+/', '', trim($code)));
+    }
+
     /** Short sorting code from the destination state, e.g. "Lagos" → "LAG". */
     public static function sortingCode(string $state): string
     {

@@ -42,6 +42,14 @@ use Illuminate\Validation\ValidationException;
  */
 class AdminController extends Controller
 {
+    use \App\Http\Controllers\Concerns\ScansBarcodes;
+
+    /** Admins can record a hand-over for any store. */
+    public function scanBarcode(Request $request)
+    {
+        return $this->handleBarcodeScan($request, null, 'admin');
+    }
+
     private const URL_RULE = 'regex:#^(https?://|/)#i';
 
     public function __construct(private OrderService $orders) {}
@@ -160,12 +168,18 @@ class AdminController extends Controller
 
     public function vendors(Request $request)
     {
-        $query = Store::with('user:id,name,email,phone')
+        $query = Store::with('user:id,name,email,phone', 'verification:id,store_id,status,submitted_at')
             ->withCount(['products', 'products as live_products_count' => fn($q) => $q->where('status', 'published')])
             ->latest();
 
         if ($request->filled('status')) {
             $query->where('status', $request->string('status'));
+        }
+        if ($request->filled('documents')) {
+            $docs = $request->string('documents')->toString();
+            $docs === 'none'
+                ? $query->whereDoesntHave('verification')
+                : $query->whereHas('verification', fn($v) => $v->where('status', $docs));
         }
         if ($request->filled('q')) {
             $q = $this->like($request->string('q'));
@@ -182,7 +196,7 @@ class AdminController extends Controller
 
     public function vendor(int $id, SellerScoreService $scores, StatementService $statements)
     {
-        $store = Store::with('user:id,name,email,phone,created_at')
+        $store = Store::with('user:id,name,email,phone,created_at', 'verification')
             ->withCount(['products', 'products as live_products_count' => fn($q) => $q->where('status', 'published'), 'followers'])
             ->findOrFail($id)
             ->withPrivateDetails();
@@ -211,11 +225,26 @@ class AdminController extends Controller
         ], ['reason.required_if' => 'Give the seller a reason so they know what to fix.']);
 
         $before = $store->status;
+        $verification = $store->verification;
+
+        // A new store is approved only after its identity documents have been submitted.
+        if ($data['status'] === 'approved' && in_array($before, ['pending', 'rejected'], true)
+            && ! in_array($verification?->status, ['submitted', 'approved'], true)) {
+            throw ValidationException::withMessages(['status' => ['This seller has not submitted verification documents yet.']]);
+        }
+
         $store->update([
             'status' => $data['status'],
             'status_reason' => $data['status'] === 'approved' ? null : ($data['reason'] ?? null),
         ]);
-        $store = $store->fresh('user')->withPrivateDetails();
+        if ($verification && $before !== $data['status']) {
+            if ($data['status'] === 'approved') {
+                $verification->update(['status' => 'approved', 'rejection_reason' => null, 'reviewed_by' => $request->user()->id, 'reviewed_at' => now()]);
+            } elseif ($data['status'] === 'rejected') {
+                $verification->update(['status' => 'rejected', 'rejection_reason' => $data['reason'] ?? null, 'reviewed_by' => $request->user()->id, 'reviewed_at' => now()]);
+            }
+        }
+        $store = $store->fresh(['user', 'verification'])->withPrivateDetails();
 
         if ($store->user && $before !== $data['status']) {
             $messages = [

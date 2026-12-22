@@ -2,10 +2,12 @@
 
 use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\AdminController;
+use App\Http\Controllers\Api\AdminVerificationController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CartController;
 use App\Http\Controllers\Api\CatalogController;
 use App\Http\Controllers\Api\CheckoutController;
+use App\Http\Controllers\Api\SellerVerificationController;
 use App\Http\Controllers\Api\ShipmentController;
 use App\Http\Controllers\Api\SupportController;
 use App\Http\Controllers\Api\UploadController;
@@ -110,6 +112,10 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::post('/orders/{id}/delivery-failed', [VendorController::class, 'deliveryFailed'])->whereNumber('id');
             Route::get('/shipment-providers', [VendorController::class, 'shipmentProviders']);
             Route::get('/transactions', [VendorController::class, 'transactions']);
+            Route::post('/scan', [VendorController::class, 'scanBarcode'])->middleware('throttle:60,1');
+            Route::get('/verification', [SellerVerificationController::class, 'show']);
+            Route::post('/verification', [SellerVerificationController::class, 'store']);
+            Route::get('/verification/file/{kind}', [SellerVerificationController::class, 'file'])->whereIn('kind', ['id', 'cac']);
             Route::get('/earnings', [VendorController::class, 'earnings']);
             Route::get('/statements', [VendorController::class, 'statements']);
             Route::get('/sponsorships', [VendorController::class, 'sponsorships']);
@@ -130,6 +136,10 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::get('/vendors', [AdminController::class, 'vendors']);
             Route::get('/vendors/{id}', [AdminController::class, 'vendor'])->whereNumber('id');
             Route::put('/vendors/{id}', [AdminController::class, 'updateVendor'])->whereNumber('id');
+            Route::post('/vendors/{id}/verify', [AdminVerificationController::class, 'verify'])->whereNumber('id')->middleware('throttle:20,1');
+            Route::post('/vendors/{id}/verification/reveal', [AdminVerificationController::class, 'reveal'])->whereNumber('id');
+            Route::get('/vendors/{id}/verification/{kind}', [AdminVerificationController::class, 'file'])->whereNumber('id')->whereIn('kind', ['id', 'cac']);
+            Route::post('/scan', [AdminController::class, 'scanBarcode'])->middleware('throttle:60,1');
 
             Route::get('/products', [AdminController::class, 'products']);
             Route::get('/products/{id}', [AdminController::class, 'product'])->whereNumber('id');

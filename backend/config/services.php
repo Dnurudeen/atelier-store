@@ -41,6 +41,13 @@ return [
         'demo' => (bool) env('PAYSTACK_DEMO', false),
     ],
 
+    // Optional paid NIN/BVN lookup for the admin "Verify" tool. Leave empty to keep it off.
+    'dojah' => [
+        'app_id' => env('DOJAH_APP_ID'),
+        'secret' => env('DOJAH_SECRET_KEY'),
+        'base_url' => env('DOJAH_BASE_URL', 'https://api.dojah.io'),
+    ],
+
     'google' => [
         'client_id' => env('GOOGLE_CLIENT_ID'),
     ],

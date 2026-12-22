@@ -181,11 +181,15 @@ class VendorCenterFulfilmentTest extends TestCase
         $this->withHeaders($this->authHeaders($stranger))->postJson("/api/v1/shipments/{$token}/scan", ['action' => 'ship'])->assertForbidden();
         $this->withHeaders($this->authHeaders($buyer))->postJson("/api/v1/shipments/{$token}/scan", ['action' => 'deliver'])->assertStatus(422);
 
+        // The QR is for the customer; the seller ships by scanning the barcode (package code).
         $this->withHeaders($this->authHeaders($vendor))->getJson("/api/v1/shipments/{$token}")
-            ->assertJsonPath('data.viewer_role', 'seller')->assertJsonPath('data.actions', ['ship']);
-        $this->withHeaders($this->authHeaders($vendor))->postJson("/api/v1/shipments/{$token}/scan", ['action' => 'ship'])->assertStatus(422);
+            ->assertJsonPath('data.viewer_role', 'seller')->assertJsonPath('data.actions', []);
+        $this->withHeaders($this->authHeaders($vendor))->postJson("/api/v1/shipments/{$token}/scan", ['action' => 'ship', 'carrier' => 'GIG', 'tracking_number' => 'GIG-55'])->assertStatus(422);
+        $code = $sub->fresh()->package_code;
+        $this->withHeaders($this->authHeaders($vendor))->postJson('/api/v1/vendor/scan', ['code' => strtolower($code)])
+            ->assertOk()->assertJsonPath('needs_reference', true)->assertJsonPath('data.status', 'ready_to_ship');
         $this->withHeaders($this->authHeaders($vendor))
-            ->postJson("/api/v1/shipments/{$token}/scan", ['action' => 'ship', 'carrier' => 'GIG', 'tracking_number' => 'GIG-55'])
+            ->postJson('/api/v1/vendor/scan', ['code' => $code, 'carrier' => 'GIG', 'tracking_number' => 'GIG-55'])
             ->assertOk()->assertJsonPath('data.status', 'shipped');
         $this->withHeaders($this->authHeaders($vendor))->postJson("/api/v1/shipments/{$token}/scan", ['action' => 'deliver'])->assertStatus(422);
 

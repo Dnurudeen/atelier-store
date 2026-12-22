@@ -48,6 +48,8 @@ class CartController extends Controller
             $available = 0;
             if (! $product || $product->status !== 'published' || $product->store?->status !== 'approved') {
                 $issue = 'unavailable';
+            } elseif ($product->store->isOnHoliday()) {
+                $issue = 'seller_on_holiday';
             } elseif ($product->variants->isNotEmpty() && ! $variant) {
                 $issue = 'choose_option';
             } else {

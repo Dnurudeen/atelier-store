@@ -366,7 +366,7 @@ class AccountController extends Controller
             ->get()
             ->each(function (Wishlist $row) {
                 $p = $row->product;
-                $row->setAttribute('available', $p && ! $p->trashed() && $p->status === 'published' && $p->store?->status === 'approved');
+                $row->setAttribute('available', $p && ! $p->trashed() && $p->status === 'published' && (bool) $p->store?->isSelling());
             });
 
         return response()->json(['data' => $items]);

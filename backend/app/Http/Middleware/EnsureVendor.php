@@ -15,7 +15,7 @@ use Illuminate\Http\Request;
 class EnsureVendor
 {
     /** Write endpoints that remain open while a store is pending review. */
-    private const ALLOWED_WHILE_PENDING = ['api/v1/vendor/settings', 'api/v1/vendor/uploads'];
+    private const ALLOWED_WHILE_PENDING = ['api/v1/vendor/settings', 'api/v1/vendor/uploads', 'api/v1/vendor/verification'];
 
     /** Pending (not rejected/suspended) stores may prepare product drafts while under review. */
     private const DRAFTS_WHILE_PENDING = ['api/v1/vendor/products', 'api/v1/vendor/products/*'];

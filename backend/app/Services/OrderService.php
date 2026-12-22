@@ -310,6 +310,7 @@ class OrderService
     public function expireStalePending(int $minutes = 30): int
     {
         $count = 0;
+        $this->endFinishedHolidays();
 
         Order::query()
             ->where('payment_status', 'pending')
@@ -322,6 +323,16 @@ class OrderService
             });
 
         return $count;
+    }
+
+    /** Bring stores back online once their holiday end date has passed. */
+    public function endFinishedHolidays(): int
+    {
+        return \App\Models\Store::query()
+            ->where('on_holiday', true)
+            ->whereNotNull('holiday_until')
+            ->where('holiday_until', '<', now()->toDateString())
+            ->update(['on_holiday' => false, 'holiday_until' => null, 'holiday_message' => null]);
     }
 
     /** Mark an unpaid order as failed/expired and release its stock. Returns false if it was already settled. */

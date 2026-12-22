@@ -31,10 +31,20 @@ class AdminApiTest extends TestCase
             ->assertJsonPath('data.pending_products', 1)
             ->assertJsonPath('data.customers', 1);
 
+        // A new store needs its verification documents before it can be approved.
+        $this->withHeaders($this->authHeaders($admin))
+            ->putJson('/api/v1/admin/vendors/' . $pending->id, ['status' => 'approved'])
+            ->assertStatus(422);
+        \App\Models\SellerVerification::create([
+            'store_id' => $pending->id, 'nin' => '12345678901', 'id_document_type' => 'nin_slip',
+            'id_document_path' => 'verifications/1/id.webp', 'status' => 'submitted', 'submitted_at' => now(),
+        ]);
+
         $this->withHeaders($this->authHeaders($admin))
             ->putJson('/api/v1/admin/vendors/' . $pending->id, ['status' => 'approved'])
             ->assertOk()
-            ->assertJsonPath('data.status', 'approved');
+            ->assertJsonPath('data.status', 'approved')
+            ->assertJsonPath('data.verification.status', 'approved');
 
         Mail::assertSent(VendorStatusMail::class);
 

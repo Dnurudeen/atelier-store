@@ -118,7 +118,7 @@ class CatalogController extends Controller
             ->values();
 
         $stores = Store::query()
-            ->where('status', 'approved')
+            ->selling()
             ->withCount(['products as products_count' => fn($query) => $query->where('status', 'published')])
             ->orderByDesc('rating')
             ->limit(6)
@@ -150,7 +150,7 @@ class CatalogController extends Controller
 
     public function products(Request $request)
     {
-        $query = $this->published();
+        $query = $this->published((bool) $request->attributes->get('include_holiday'));
         $this->applyFilters($query, $request);
 
         $facets = null;
@@ -177,7 +177,7 @@ class CatalogController extends Controller
 
     public function product(string $slug)
     {
-        $product = $this->published()
+        $product = $this->published(true)
             ->with([
                 'variants',
                 'tags',
@@ -253,6 +253,7 @@ class CatalogController extends Controller
     {
         $store = Store::query()->where('slug', $slug)->where('status', 'approved')->firstOrFail();
         $request->merge(['store' => $store->id]);
+        $request->attributes->set('include_holiday', true);
 
         return $this->products($request);
     }
@@ -274,7 +275,7 @@ class CatalogController extends Controller
             ->get();
 
         $stores = Store::query()
-            ->where('status', 'approved')
+            ->selling()
             ->where('name', 'like', $q)
             ->limit(4)
             ->get();
@@ -394,7 +395,7 @@ class CatalogController extends Controller
 
         $scoped = function (array $skip) use ($request) {
             $q = Product::query()->where('status', 'published')
-                ->whereHas('store', fn($s) => $s->where('status', 'approved'));
+                ->whereHas('store', fn($s) => $request->attributes->get('include_holiday') ? $s->where('status', 'approved') : $s->selling());
             $this->applyFilters($q, $request, $skip);
 
             return $q;
@@ -462,19 +463,25 @@ class CatalogController extends Controller
         return '%' . str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], (string) $term) . '%';
     }
 
-    private function published(): Builder
+    /**
+     * Published products from stores shoppers can buy from. Stores on holiday are left out of
+     * listings, search and rails; pass $includeHoliday for the product page and the store page,
+     * which stay reachable and show a "seller on holiday" notice instead.
+     */
+    private function published(bool $includeHoliday = false): Builder
     {
         return $this->publishedScope(
             Product::query()
                 ->with(['images', 'store', 'category', 'brand:id,name,slug'])
-                ->withExists(['sponsorships as is_sponsored' => fn($query) => $query->where('status', 'active'), 'variants as has_variants'])
+                ->withExists(['sponsorships as is_sponsored' => fn($query) => $query->where('status', 'active'), 'variants as has_variants']),
+            $includeHoliday
         );
     }
 
-    private function publishedScope($query)
+    private function publishedScope($query, bool $includeHoliday = false)
     {
         return $query->where('products.status', 'published')
-            ->whereHas('store', fn($q) => $q->where('status', 'approved'));
+            ->whereHas('store', fn($q) => $includeHoliday ? $q->where('status', 'approved') : $q->selling());
     }
 
     private function attachScore(?Store $store): void
