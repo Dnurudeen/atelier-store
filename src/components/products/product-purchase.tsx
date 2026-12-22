@@ -41,6 +41,11 @@ export function ProductPurchase({ product, onVariantChange }: { product: Product
   const needsChoice = groups.length > 0 && !variant;
   const price = variant?.price && Number(variant.price) > 0 ? variant.price : product.price;
   const stock = variant ? variant.stock : product.stock;
+  // Seller on holiday: the page stays up, but nothing can be bought until they're back.
+  const onHoliday = Boolean(product.store?.holiday_active);
+  const holidayUntil = product.store?.holiday_until ? new Date(product.store.holiday_until).toLocaleDateString("en-NG", { day: "numeric", month: "short" }) : null;
+  const blocked = onHoliday || (!needsChoice && stock <= 0);
+  const buttonLabel = onHoliday ? "Seller on holiday" : stock <= 0 && !needsChoice ? "Out of stock" : "Add to cart";
   const cap = needsChoice ? 0 : maxQuantity(product, variant);
   const off = discountPercent(price, product.compare_at_price);
   // The API hides compare_at_price once a timed sale has ended, so a discount with an end date is a live sale.
@@ -55,6 +60,10 @@ export function ProductPurchase({ product, onVariantChange }: { product: Product
   }, [variant, onVariantChange]);
 
   function add(buyNow = false) {
+    if (onHoliday) {
+      toast.error(`${product.store?.name ?? "The seller"} is on holiday${holidayUntil ? ` until ${holidayUntil}` : ""}. Save it and check back soon.`);
+      return;
+    }
     if (needsChoice) {
       setShowErrors(true);
       toast.error(`Please select ${groups.filter((g) => !selected[g.key]).map((g) => g.label.toLowerCase()).join(" and ")}`);
@@ -128,6 +137,12 @@ export function ProductPurchase({ product, onVariantChange }: { product: Product
         <p className={cn("mt-1 text-[12px]", stock <= 0 ? "text-crimson" : stock <= 5 ? "font-semibold text-crimson" : "text-muted")}>
           {needsChoice ? "Select options to see availability" : stock <= 0 ? "Out of stock" : stock <= 5 ? `Only ${stock} left. Order soon` : "In stock"}
         </p>
+        {onHoliday && (
+          <p className="mt-2 rounded-md bg-sky-50 px-3 py-2 text-[13px] text-sky-900" role="status">
+            <span className="font-semibold">{product.store?.name} is on holiday{holidayUntil ? ` until ${holidayUntil}` : ""}.</span>{" "}
+            {product.store?.holiday_message || "You can save this item and order when they're back."}
+          </p>
+        )}
         {product.store?.shipping_fee !== undefined && (
           <p className="mt-0.5 text-[12px] text-muted">
             + shipping from {formatNaira(product.store.shipping_fee ?? 0)} to your area
@@ -193,10 +208,10 @@ export function ProductPurchase({ product, onVariantChange }: { product: Product
       </div>
 
       <div className="mt-4 hidden gap-2 md:flex">
-        <Button size="lg" className="flex-1 uppercase" onClick={() => add(false)} disabled={!needsChoice && stock <= 0}>
-          <ShoppingCart size={18} /> {stock <= 0 && !needsChoice ? "Out of stock" : "Add to cart"}
+        <Button size="lg" className="flex-1 uppercase" onClick={() => add(false)} disabled={blocked}>
+          <ShoppingCart size={18} /> {buttonLabel}
         </Button>
-        <Button size="lg" variant="outline" className="border-crimson text-crimson uppercase hover:bg-crimson hover:text-white" onClick={() => add(true)} disabled={!needsChoice && stock <= 0}>
+        <Button size="lg" variant="outline" className="border-crimson text-crimson uppercase hover:bg-crimson hover:text-white" onClick={() => add(true)} disabled={blocked}>
           Buy now
         </Button>
       </div>
@@ -222,8 +237,8 @@ export function ProductPurchase({ product, onVariantChange }: { product: Product
         <Button variant="outline" className="h-12 w-12 shrink-0 border-crimson p-0 text-crimson" onClick={() => toggleWishlist(product)} aria-label="Save">
           <Heart size={20} className={saved ? "fill-crimson" : undefined} />
         </Button>
-        <Button size="lg" className="h-12 flex-1 uppercase" onClick={() => add(false)} disabled={!needsChoice && stock <= 0}>
-          <ShoppingCart size={18} /> {stock <= 0 && !needsChoice ? "Out of stock" : "Add to cart"}
+        <Button size="lg" className="h-12 flex-1 uppercase" onClick={() => add(false)} disabled={blocked}>
+          <ShoppingCart size={18} /> {buttonLabel}
         </Button>
       </div>
     </div>

@@ -15,6 +15,7 @@ import { toast } from "@/components/ui/toast";
 import { api, errorMessage, getToken, type Product } from "@/lib/api";
 import { formatNaira } from "@/lib/utils";
 import { useVendorQuery } from "@/lib/vendor";
+import { useAuthStore } from "@/store/auth";
 
 type Tab = "all" | "published" | "pending" | "draft" | "rejected" | "low_stock" | "out_of_stock";
 type Counts = Record<Tab, number>;
@@ -26,6 +27,7 @@ function ProductsInner() {
   const params = useSearchParams();
   const client = useQueryClient();
   const [tab, setTab] = useState<Tab>((params.get("status") as Tab) || "all");
+  const storeStatus = useAuthStore((st) => st.user?.store?.status);
   const [q, setQ] = useState("");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
@@ -93,6 +95,12 @@ function ProductsInner() {
           <PlusCircle size={16} /> Add a product
         </Link>
       </div>
+
+      {storeStatus && storeStatus !== "approved" && (
+        <p className="rounded-md border border-amber-300 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900">
+          <span className="font-semibold">Why aren&apos;t my products in the shop yet?</span> While your store is under review, products are saved as drafts. Once your store is approved you submit them, and each goes live after a quick product review.
+        </p>
+      )}
 
       <Panel>
         <Tabs

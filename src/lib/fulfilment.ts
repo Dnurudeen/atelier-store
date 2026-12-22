@@ -79,3 +79,17 @@ export function tokenFromScan(raw: string): string | null {
   return /^[A-Za-z0-9]{20,64}$/.test(value) ? value : null;
 }
 
+
+/** A package code as printed under the label barcode, e.g. AT-LAG-12-AB12CD. */
+export function packageCodeFromScan(raw: string): string | null {
+  const value = raw.replace(/\s+/g, "").toUpperCase();
+  return /^AT-[A-Z]{2,3}-\d+-[A-Z0-9]{4,12}$/.test(value) ? value : null;
+}
+
+/** What a scanned value is: the customer QR (token / scan URL) or the seller barcode (package code). */
+export function classifyScan(raw: string): { kind: "qr"; token: string } | { kind: "barcode"; code: string } | null {
+  const code = packageCodeFromScan(raw);
+  if (code) return { kind: "barcode", code };
+  const token = tokenFromScan(raw);
+  return token ? { kind: "qr", token } : null;
+}

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { Kpi, Panel } from "@/components/layout/dashboard-shell";
+import { VerificationPanel } from "@/components/admin/verification-panel";
 import { SellerScore } from "@/components/products/seller-score";
 import { AppImage } from "@/components/ui/app-image";
 import { Button } from "@/components/ui/button";
@@ -78,6 +79,8 @@ export default function AdminVendorDetail() {
         </div>
       </Panel>
 
+      <VerificationPanel storeId={s.id} verification={s.verification} />
+
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi label="Sales" value={formatNaira(d.sales)} />
         <Kpi label="Paid orders" value={d.orders} />
@@ -88,7 +91,8 @@ export default function AdminVendorDetail() {
       <div className="grid gap-3 lg:grid-cols-2">
         <Panel title="Store profile" bodyClassName="space-y-2 p-4 text-[13px]">
           <p><span className="text-muted">Ships from:</span> {s.location ?? "—"}</p>
-          <p><span className="text-muted">Delivery fee:</span> {formatNaira(s.shipping_fee ?? 0)}</p>
+          <p><span className="text-muted">Default shipping cost:</span> {formatNaira(s.shipping_fee ?? 0)}</p>
+          {s.holiday_active && <p className="font-semibold text-sky-800">On holiday{s.holiday_until ? ` until ${formatDate(s.holiday_until)}` : ""}</p>}
           <p className="whitespace-pre-line"><span className="text-muted">About:</span> {s.bio ?? "—"}</p>
           <p>
             <span className="text-muted">Payout account:</span>{" "}
@@ -154,7 +158,12 @@ export default function AdminVendorDetail() {
           </>
         }
       >
-        {target === "approved" && <p className="text-sm">The seller can publish products immediately and will get an email.</p>}
+        {target === "approved" && (
+          <p className="text-sm">
+            {s.verification ? "Their documents will be marked verified. " : "This seller hasn't submitted verification documents, so a new store can't be approved yet. "}
+            The seller can publish products immediately and will get an email.
+          </p>
+        )}
         {target && ACTIONS[target].needsReason && (
           <Textarea label="Reason (sent to the seller)" value={reason} onChange={(e) => setReason(e.target.value)} rows={3} maxLength={255} />
         )}

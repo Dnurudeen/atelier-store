@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canPrintLabel, nextSellerStep, normalizeVendorTab, packageShippingFee, paymentTypeLabel, pendingSince, productShippingFee, tokenFromScan } from "./fulfilment";
+import { canPrintLabel, nextSellerStep, normalizeVendorTab, packageShippingFee, paymentTypeLabel, pendingSince, productShippingFee, tokenFromScan, classifyScan, packageCodeFromScan } from "./fulfilment";
 
 describe("normalizeVendorTab", () => {
   it("keeps current tabs and maps legacy names", () => {
@@ -67,5 +67,19 @@ describe("tokenFromScan", () => {
     expect(tokenFromScan("https://evil.example/login")).toBeNull();
     expect(tokenFromScan("short")).toBeNull();
     expect(tokenFromScan("../../etc/passwd")).toBeNull();
+  });
+});
+
+describe("barcode vs QR", () => {
+  it("recognises package codes from a barcode scanner", () => {
+    expect(packageCodeFromScan(" at-lag-12-ab12cd ")).toBe("AT-LAG-12-AB12CD");
+    expect(packageCodeFromScan("AT-NG-4-TTCESE")).toBe("AT-NG-4-TTCESE");
+    expect(packageCodeFromScan("hello")).toBeNull();
+  });
+  it("routes QR to the customer page and barcodes to the seller ship flow", () => {
+    const token = "b".repeat(40);
+    expect(classifyScan(`https://atelier.ng/scan/${token}`)).toEqual({ kind: "qr", token });
+    expect(classifyScan("AT-LAG-12-AB12CD")).toEqual({ kind: "barcode", code: "AT-LAG-12-AB12CD" });
+    expect(classifyScan("nonsense")).toBeNull();
   });
 });

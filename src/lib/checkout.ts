@@ -62,7 +62,7 @@ export function estimateCartShipping(items: LocalCartItem[]) {
   return Array.from(fees.values()).reduce((sum, fee) => sum + fee, 0);
 }
 
-export type QuoteIssue = "unavailable" | "choose_option" | "out_of_stock" | "limited_stock" | null;
+export type QuoteIssue = "unavailable" | "choose_option" | "out_of_stock" | "limited_stock" | "seller_on_holiday" | null;
 
 export type QuoteLine = {
   key: string;
@@ -97,6 +97,7 @@ export const ISSUE_TEXT: Record<Exclude<QuoteIssue, null>, string> = {
   choose_option: "Please choose a size/colour for this item.",
   out_of_stock: "Out of stock. Please remove it to continue.",
   limited_stock: "Only a few left. We reduced the quantity.",
+  seller_on_holiday: "The seller is on holiday. Remove this item to continue, or save it for later.",
 };
 
 /**

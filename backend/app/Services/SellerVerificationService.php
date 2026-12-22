@@ -19,7 +19,10 @@ class SellerVerificationService
 {
     public function __construct(private PaystackService $paystack, private DojahService $dojah) {}
 
-    public function run(Store $store, User $admin): array
+    /**
+     * @param  string|null  $ocrText  text read from the ID photo in the admin's browser (Tesseract.js)
+     */
+    public function run(Store $store, User $admin, ?string $ocrText = null): array
     {
         $store->loadMissing('user', 'verification');
         $store->withPrivateDetails(false);
@@ -34,6 +37,7 @@ class SellerVerificationService
             'duplicates' => $this->duplicateCheck($store, $v),
             'identity' => $this->identityCheck($store, $v),
             'cac' => $this->cacCheck($v),
+            'id_document' => $this->idDocumentCheck($store, $v, $ocrText),
         ];
 
         $statuses = array_column($checks, 'status');
@@ -88,6 +92,62 @@ class SellerVerificationService
             'account_name' => $resolved['account_name'],
             'score' => round($score, 2),
         ];
+    }
+
+    /**
+     * Compare what the ID photo says with what the seller typed: the NIN on the slip (or the
+     * NIN/BVN digits anywhere on the card) and the seller's name. Numbers are compared here on
+     * the server so the admin page never needs the unmasked NIN/BVN.
+     */
+    private function idDocumentCheck(Store $store, SellerVerification $v, ?string $ocrText): array
+    {
+        $base = ['key' => 'id_document', 'label' => 'ID photo text ('.($v->id_document_label ?? 'ID').')'];
+        $text = trim((string) $ocrText);
+        if ($text === '') {
+            return $base + ['status' => 'skipped', 'detail' => 'The ID photo could not be read automatically. Compare it by eye.'];
+        }
+
+        $digits = preg_replace('/(?<=\d)[\s-](?=\d)/', '', $text);
+        preg_match_all('/\d{11}/', (string) $digits, $m);
+        $numbers = array_values(array_unique($m[0]));
+        $numberMatch = ($v->nin && in_array($v->nin, $numbers, true)) || ($v->bvn && in_array($v->bvn, $numbers, true));
+
+        $names = array_filter([$store->user?->name, $store->account_name]);
+        $nameScore = 0.0;
+        foreach ($names as $name) {
+            $nameScore = max($nameScore, self::coverage($name, $text));
+        }
+
+        $problems = [];
+        if (! $numberMatch) {
+            $problems[] = $numbers ? 'the 11-digit number on the ID doesn\'t match the NIN/BVN entered' : 'no NIN could be read on the ID';
+        }
+        if ($nameScore < 0.5) {
+            $problems[] = 'the seller\'s name wasn\'t found on the ID';
+        }
+
+        $status = $numberMatch && $nameScore >= 0.5 ? 'pass'
+            : ($v->id_document_type === 'nin_slip' && $numbers && ! $numberMatch ? 'fail' : 'warn');
+
+        return $base + [
+            'status' => $status,
+            'detail' => $problems ? ucfirst(implode('; ', $problems)).'.' : 'The ID shows the same number and the seller\'s name.',
+            'number_match' => $numberMatch,
+            'numbers_found' => array_map(fn ($n) => SellerVerification::mask($n), $numbers),
+            'name_score' => round($nameScore, 2),
+        ];
+    }
+
+    /** Share of $name's words found in $text. */
+    private static function coverage(string $name, string $text): float
+    {
+        $words = array_values(array_filter(preg_split('/[^a-z]+/', strtolower($name)) ?: [], fn ($w) => strlen($w) >= 2));
+        if (! $words) {
+            return 0.0;
+        }
+        $haystack = ' '.preg_replace('/[^a-z]+/', ' ', strtolower($text)).' ';
+
+        return count(array_filter($words, fn ($w) => str_contains($haystack, ' '.$w.' '))) / count($words);
     }
 
     private function formatCheck(SellerVerification $v): array

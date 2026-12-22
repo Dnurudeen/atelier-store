@@ -87,6 +87,15 @@ async function StoreContent({ params, searchParams }: PageProps) {
               <StoreFollowButton store={store} />
             </div>
           </div>
+          {store.holiday_active && (
+            <p className="border-t border-sky-200 bg-sky-50 px-4 py-2.5 text-[13px] text-sky-900 md:px-6" role="status">
+              <span className="font-semibold">
+                {store.name} is on holiday
+                {store.holiday_until ? ` until ${new Date(store.holiday_until).toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" })}` : ""}.
+              </span>{" "}
+              {store.holiday_message || "You can browse and save items, and order when they're back."}
+            </p>
+          )}
         </section>
 
         <div className="mt-3 grid gap-3 lg:grid-cols-[260px_minmax(0,1fr)]">

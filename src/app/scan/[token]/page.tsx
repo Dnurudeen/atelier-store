@@ -34,7 +34,7 @@ type ScanView = {
 
 /**
  * Opened by scanning the QR code on a package label with any phone camera.
- * The seller marks it shipped (with the courier reference); the buyer confirms delivery.
+ * The customer confirms delivery here. Sellers ship by scanning the label's barcode on /scan.
  */
 export default function ScanPackagePage() {
   const { token } = useParams<{ token: string }>();
@@ -212,7 +212,17 @@ export default function ScanPackagePage() {
               </section>
             )}
 
-            {data.viewer_role && data.actions.length === 0 && (
+            {data.viewer_role === "seller" && ["ready_to_ship", "delivery_failed"].includes(data.status) && (
+              <section className="space-y-2 rounded-md bg-white p-4 text-[13px]">
+                <p className="font-semibold">This QR code is for your customer</p>
+                <p className="text-muted">They scan it to confirm delivery. To mark the package as shipped, scan the label&apos;s barcode instead.</p>
+                <Link href="/scan" className="inline-flex rounded-md bg-crimson px-4 py-2 font-semibold text-white">
+                  Scan the barcode
+                </Link>
+              </section>
+            )}
+
+            {data.viewer_role && data.actions.length === 0 && !(data.viewer_role === "seller" && ["ready_to_ship", "delivery_failed"].includes(data.status)) && (
               <section className="flex items-start gap-2 rounded-md bg-white p-4 text-[13px]">
                 <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-700" />
                 <div>

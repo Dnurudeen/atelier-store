@@ -312,6 +312,28 @@ class OwnerFeedbackTest extends TestCase
         Http::assertSent(fn ($r) => $r->hasHeader('AppId', 'app') && $r->hasHeader('Authorization', 'sec') && str_contains($r->url(), 'nin=12345678901'));
     }
 
+    public function test_verify_compares_text_read_from_the_id_photo(): void
+    {
+        [, $store] = $this->verifiableStore();
+        $h = $this->authHeaders($this->makeAdmin());
+        $url = "/api/v1/admin/vendors/{$store->id}/verify";
+
+        $this->withHeaders($h)->postJson($url)->assertJsonPath('data.checks.id_document.status', 'skipped');
+
+        $slip = "FEDERAL REPUBLIC OF NIGERIA\nNATIONAL IDENTIFICATION NUMBER SLIP\nSurname OKAFOR\nFirst Name ADA\nNIN 1234 5678 901";
+        $res = $this->withHeaders($h)->postJson($url, ['ocr_text' => $slip])
+            ->assertJsonPath('data.checks.id_document.status', 'pass')
+            ->assertJsonPath('data.checks.id_document.number_match', true);
+        $this->assertStringNotContainsString('12345678901', $res->getContent());
+
+        $this->withHeaders($h)->postJson($url, ['ocr_text' => "NIN 99999999999\nSurname OKAFOR First Name ADA"])
+            ->assertJsonPath('data.checks.id_document.status', 'fail')
+            ->assertJsonPath('data.verdict', 'needs_attention');
+
+        $this->withHeaders($h)->postJson($url, ['ocr_text' => 'NIN 12345678901 JOHN BELLO'])
+            ->assertJsonPath('data.checks.id_document.status', 'warn');
+    }
+
     public function test_verify_needs_documents(): void
     {
         [, $store] = $this->makeVendor(['status' => 'pending']);

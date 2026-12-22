@@ -23,24 +23,53 @@ import {
 import { RequireAuth } from "@/components/auth/require-auth";
 import { DashboardShell, type DashNavGroup } from "@/components/layout/dashboard-shell";
 import { useAccountOverview } from "@/lib/account";
-import { STORE_STATUS_COPY, useVendorOverview } from "@/lib/vendor";
+import type { SellerVerification } from "@/lib/api";
+import { reviewBanner } from "@/lib/verification";
+import { useVendorOverview, useVendorQuery } from "@/lib/vendor";
 import { useAuthStore } from "@/store/auth";
 
 function StatusBanner() {
-  const store = useAuthStore((s) => s.user?.store);
-  const copy = store && store.status !== "approved" ? STORE_STATUS_COPY[store.status] : null;
-  if (!copy) return null;
+  const authStore = useAuthStore((s) => s.user?.store);
+  const { data } = useVendorOverview();
+  const store = data?.store ?? authStore;
+  const { data: verification } = useVendorQuery<{ data: SellerVerification | null }>("vendor-verification", "/vendor/verification", Boolean(store));
+  if (!store) return null;
+
+  const banner = verification ? reviewBanner(store, verification.data) : null;
+  const tone = {
+    warn: "border-amber-300 bg-amber-50 text-amber-900",
+    error: "border-crimson/30 bg-crimson/5 text-crimson",
+    info: "border-border bg-white text-foreground",
+  };
+
   return (
-    <div className={store?.status === "pending" ? "print:hidden border-b border-amber-300 bg-amber-50 px-4 py-3 text-amber-900 md:px-6" : "print:hidden border-b border-crimson/30 bg-crimson/5 px-4 py-3 text-crimson md:px-6"}>
-      <p className="text-sm font-semibold">{copy.title}</p>
-      <p className="text-[13px]">
-        {store?.status_reason ? `Reason: ${store.status_reason}. ` : ""}
-        {copy.text}{" "}
-        <Link href="/contact" className="font-semibold underline">
-          Contact support
-        </Link>
-      </p>
-    </div>
+    <>
+      {banner && (
+        <div className={`border-b px-4 py-3 md:px-6 print:hidden ${tone[banner.tone]}`}>
+          <p className="text-sm font-semibold">{banner.title}</p>
+          <p className="text-[13px]">
+            {banner.text}{" "}
+            {banner.cta ? (
+              <Link href="/vendor/settings#verification" className="font-semibold underline">
+                Add documents
+              </Link>
+            ) : (
+              <Link href="/contact" className="font-semibold underline">
+                Contact support
+              </Link>
+            )}
+          </p>
+        </div>
+      )}
+      {store.holiday_active && (
+        <div className="border-b border-sky-200 bg-sky-50 px-4 py-2.5 text-[13px] text-sky-900 md:px-6 print:hidden">
+          <span className="font-semibold">Holiday mode is on.</span> Shoppers can&apos;t order from you{store.holiday_until ? ` until ${new Date(store.holiday_until).toLocaleDateString("en-NG", { day: "numeric", month: "short" })}` : ""}. Keep shipping the orders you already have.{" "}
+          <Link href="/vendor/settings" className="font-semibold underline">
+            Manage
+          </Link>
+        </div>
+      )}
+    </>
   );
 }
 

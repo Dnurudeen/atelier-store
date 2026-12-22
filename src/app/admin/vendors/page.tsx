@@ -56,6 +56,16 @@ function VendorsInner() {
         },
         { key: "owner", label: "Owner", render: (s) => <span>{s.user?.name}<span className="block text-muted">{s.user?.email}</span></span> },
         { key: "products", label: "Products", render: (s) => <span>{s.live_products_count} live<span className="block text-muted">{s.products_count} total</span></span> },
+        {
+          key: "documents",
+          label: "Documents",
+          render: (s) =>
+            s.verification ? (
+              <StatusBadge status={s.verification.status === "submitted" ? "requested" : s.verification.status} label={s.verification.status === "submitted" ? "To review" : s.verification.status === "approved" ? "Verified" : "Rejected"} />
+            ) : (
+              <span className="text-amber-700">Not submitted</span>
+            ),
+        },
         { key: "payout", label: "Payout account", render: (s) => (s.account_number_masked ? <span>{s.bank_name}<span className="block text-muted">{s.account_number_masked}</span></span> : <span className="text-amber-700">Not set</span>) },
         { key: "joined", label: "Joined", render: (s) => formatDate(s.created_at) },
         { key: "status", label: "Status", render: (s) => <StatusBadge status={s.status} /> },

@@ -17,9 +17,10 @@ class AdminVerificationController extends Controller
     public function verify(Request $request, int $id, SellerVerificationService $service)
     {
         $store = Store::with('verification', 'user')->findOrFail($id);
+        $data = $request->validate(['ocr_text' => ['nullable', 'string', 'max:20000']]);
 
         try {
-            $report = $service->run($store, $request->user());
+            $report = $service->run($store, $request->user(), $data['ocr_text'] ?? null);
         } catch (RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }

@@ -66,14 +66,16 @@ export function ShippingLabel({ label }: { label: ShippingLabelData }) {
           <p className="text-[44px] leading-none font-black tracking-tight">{label.sorting_code}</p>
           <p className="mt-1 text-[10px]">Order {label.order_number}</p>
         </div>
-        <div className="border-l border-black pl-3">
+        <div className="border-l border-black pl-3 text-center">
           <QrCode value={label.scan_url} />
+          <p className="mt-0.5 text-[8px] font-semibold uppercase">Customer: scan on delivery</p>
         </div>
       </div>
 
       <div className="border-b border-black py-2 text-center">
         <Barcode value={label.package_code} />
         <p className="mt-1 font-mono text-[13px] font-bold tracking-wider">{label.package_code}</p>
+        <p className="text-[8px] font-semibold uppercase">Barcode: seller scans at hand-over</p>
         <p className="text-[9px]">Order date: {label.order_date}</p>
       </div>
 

@@ -101,6 +101,14 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   return parseResponse<T>(res, Boolean(token));
 }
 
+/** Fetch a protected file (e.g. a private verification document) as an object URL for <img>. */
+export async function apiBlobUrl(path: string): Promise<string> {
+  const token = getToken();
+  const res = await fetch(`${API_URL}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: "no-store" });
+  if (!res.ok) throw { message: res.status === 404 ? "File not found." : "Could not load the file.", status: res.status } as ApiError;
+  return URL.createObjectURL(await res.blob());
+}
+
 export const apiPublic = {
   products: (params = "") => api<{ data: Product[]; meta: PaginationMeta }>(`/products${params}`),
   product: (slug: string) => api<{ data: Product }>(`/products/${slug}`),
@@ -149,11 +157,57 @@ export type Store = {
   status_reason?: string | null;
   shipping_fee?: number | string;
   accepts_pay_on_delivery?: boolean;
+  on_holiday?: boolean;
+  holiday_until?: string | null;
+  holiday_message?: string | null;
+  /** On holiday right now (on, and the end date hasn't passed). */
+  holiday_active?: boolean;
+  verification?: SellerVerification | null;
   bank_name?: string | null;
   account_number?: string | null;
   account_number_masked?: string | null;
   account_name?: string | null;
   user?: User;
+};
+
+export type VerificationCheck = {
+  key: "bank" | "formats" | "duplicates" | "identity" | "cac" | "id_document";
+  label: string;
+  status: "pass" | "warn" | "fail" | "skipped";
+  detail: string;
+  account_name?: string;
+  score?: number;
+  search_url?: string;
+  number?: string;
+  number_match?: boolean;
+  numbers_found?: string[];
+  name_score?: number;
+  record?: { full_name: string; first_name?: string | null; middle_name?: string | null; last_name?: string | null; date_of_birth?: string | null; phone?: string | null; photo?: string | null };
+};
+
+export type VerificationReport = {
+  checks: Record<VerificationCheck["key"], VerificationCheck>;
+  verdict: "looks_good" | "review" | "needs_attention";
+  compare_names: string[];
+  ran_at: string;
+  ran_by: string;
+};
+
+export type SellerVerification = {
+  id: number;
+  store_id: number;
+  status: "submitted" | "approved" | "rejected";
+  nin_masked: string | null;
+  bvn_masked: string | null;
+  id_document_type: "nin_slip" | "drivers_licence" | "passport" | "voters_card";
+  id_document_label: string | null;
+  cac_number: string | null;
+  has_cac_document: boolean;
+  rejection_reason: string | null;
+  submitted_at: string | null;
+  reviewed_at: string | null;
+  verification_report: VerificationReport | null;
+  verified_at: string | null;
 };
 
 export type SellerScore = {

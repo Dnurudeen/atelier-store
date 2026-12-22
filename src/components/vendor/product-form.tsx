@@ -352,7 +352,7 @@ export function ProductForm({ product }: { product?: Product }) {
 
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-white/95 px-3 py-3 backdrop-blur md:left-64">
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {!storeApproved && <p className="mr-auto text-[12px] text-amber-700">Your store is pending approval. You can save drafts now.</p>}
+          {!storeApproved && <p className="mr-auto text-[12px] text-amber-700">Your store is under review: save drafts now. They go live once your store is approved and each product is reviewed.</p>}
           {d.price && <p className="mr-auto hidden text-sm sm:block">Price: <span className="font-bold">{formatNaira(d.price)}</span></p>}
           <Button variant="outline" onClick={() => router.push("/vendor/products")}>
             Cancel

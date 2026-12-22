@@ -202,7 +202,7 @@ export default function VendorOrderDetailPage() {
             </p>
           )}
           <p className="text-muted">
-            Stick the printed label on the parcel{sub.shipment_provider ? ` and drop it at ${sub.shipment_provider.name}` : " and hand it to your courier"}. Then submit the courier&apos;s reference here, or scan the label&apos;s QR code with your phone.
+            Stick the printed label on the parcel{sub.shipment_provider ? ` and drop it at ${sub.shipment_provider.name}` : " and hand it to your courier"}. Then submit the courier&apos;s reference here, or scan the label&apos;s barcode on the Scan page. The QR code is for your customer to confirm delivery.
           </p>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>

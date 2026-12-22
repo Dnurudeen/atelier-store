@@ -77,12 +77,15 @@ export default function VendorOnboardingPage() {
 
   if (done) {
     return (
-      <AuthShell title="Application received" subtitle="We review new stores within 2 business days and email you once you're approved. Meanwhile you can prepare your products as drafts.">
+      <AuthShell title="Application received" subtitle="One more step: add your verification documents (your NIN or BVN and a photo of a government ID). We review them within 2 business days and email you once your store is approved. Meanwhile you can prepare products as drafts.">
         <div className="flex flex-col items-center gap-4">
           <CheckCircle2 className="h-12 w-12 text-emerald-600" />
-          <Button className="w-full" size="lg" onClick={() => router.replace("/vendor")}>
-            Go to Seller Center
+          <Button className="w-full" size="lg" onClick={() => router.replace("/vendor/settings#verification")}>
+            Add verification documents
           </Button>
+          <button type="button" className="text-sm font-semibold text-burgundy" onClick={() => router.replace("/vendor")}>
+            Go to Seller Center
+          </button>
         </div>
       </AuthShell>
     );

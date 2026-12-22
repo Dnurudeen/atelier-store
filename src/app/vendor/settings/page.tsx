@@ -5,6 +5,8 @@ import { FormEvent, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Panel } from "@/components/layout/dashboard-shell";
 import { ShareLinks } from "@/components/products/share-links";
+import { HolidayForm } from "@/components/vendor/holiday-form";
+import { VerificationForm } from "@/components/vendor/verification-form";
 import { Button } from "@/components/ui/button";
 import { ListSkeleton } from "@/components/ui/empty-state";
 import { ImageUploader } from "@/components/ui/image-uploader";
@@ -202,6 +204,14 @@ export default function VendorSettingsPage() {
       <Panel title="Payout account">
         <PayoutForm store={store} />
       </Panel>
+      <Panel title="Verification documents">
+        <VerificationForm />
+      </Panel>
+      {store.status === "approved" && (
+        <Panel title="Holiday mode">
+          <HolidayForm store={store} />
+        </Panel>
+      )}
     </div>
   );
 }
