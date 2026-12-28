@@ -83,7 +83,7 @@ export function DashboardShell({
     <>
       <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-5 py-4">
         <div>
-          <BrandLogo variant="footer" href={homeHref} className="h-8 md:h-9" />
+          <BrandLogo variant="footer" href={homeHref} className="h-11 md:h-12" />
           <p className="mt-2 text-[11px] font-semibold tracking-[0.18em] text-white/60 uppercase">{title}</p>
         </div>
         <button type="button" onClick={() => setOpen(false)} className="rounded-md p-1.5 text-white/70 hover:bg-white/10 md:hidden" aria-label="Close menu">

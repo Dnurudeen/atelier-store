@@ -36,7 +36,7 @@ export function BarChart({
   const n = data.length || 1;
 
   return (
-    <figure className="w-full" aria-label={ariaLabel}>
+    <figure className="w-full pt-5" aria-label={ariaLabel}>
       <div className="relative" style={{ height }}>
         {/* grid + y labels */}
         {ticks.map((t) => (

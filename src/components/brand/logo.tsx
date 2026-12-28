@@ -10,9 +10,9 @@ type BrandLogoProps = {
 };
 
 /**
- * Uses tightly-cropped logo assets (empty canvas padding removed).
- * Header: dark mark for light backgrounds.
- * Footer: light mark for burgundy backgrounds.
+ * Uses tightly-cropped, web-sized copies of the masters in /public/new.
+ * Header: burgundy mark for light backgrounds.
+ * Footer: white mark for burgundy backgrounds.
  */
 export function BrandLogo({
   variant = "header",
@@ -20,23 +20,24 @@ export function BrandLogo({
   href = "/",
   priority,
 }: BrandLogoProps) {
-  const src = variant === "footer" ? "/brand/logo-footer-hd.png" : "/brand/logo-header-hd.png";
+  const src = variant === "footer" ? "/brand/atelier-logo-white.png" : "/brand/atelier-logo.png";
 
   const image = (
     <span
       className={cn(
         "relative inline-block",
-        variant === "footer" ? "h-9 md:h-14" : "h-8 md:h-12",
+        variant === "footer" ? "h-12 md:h-16" : "h-10 md:h-[54px]",
         className
       )}
     >
       <Image
         src={src}
         alt="Atelier Nigeria"
-        width={480}
-        height={170}
+        width={720}
+        height={284}
+        sizes="170px"
         priority={priority}
-        className="h-full w-auto max-w-[120px] object-contain object-left sm:max-w-[160px] md:max-w-[200px] lg:max-w-[220px]"
+        className="h-full w-auto max-w-none"
         style={{ width: "auto", height: "100%" }}
       />
     </span>

@@ -147,7 +147,8 @@ export function Header() {
 
         {/* Main bar */}
         <div className="border-b border-border bg-white">
-          <div className="container-atelier flex h-14 min-w-0 items-center gap-1.5 overflow-hidden md:h-[68px] md:gap-4">
+          {/* No overflow-hidden here: the Account, Help and search menus open below this row. */}
+          <div data-testid="header-bar" className="container-atelier flex h-14 min-w-0 items-center gap-1.5 md:h-[68px] md:gap-4">
             <div className="flex min-w-0 shrink items-center gap-0.5">
               <button
                 className="-ml-1 shrink-0 rounded-md p-2 hover:bg-surface"

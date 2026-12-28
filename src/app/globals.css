@@ -230,18 +230,33 @@ body {
   animation: fade-up 0.6s ease-out both;
 }
 
-@keyframes atelier-ring {
-  0% {
-    transform: scale(0.86);
-    opacity: 0.55;
-  }
-  70% {
-    transform: scale(1.12);
-    opacity: 0;
-  }
+/* Loader feather: flaps from the wing root (lower left) while light sweeps to the tip. */
+@keyframes atelier-feather-flap {
+  0%,
   100% {
-    transform: scale(1.12);
-    opacity: 0;
+    transform: translateY(2px) rotate(5deg) scaleY(0.9);
+  }
+  45% {
+    transform: translateY(-5px) rotate(-9deg) scaleY(1.05);
+  }
+}
+
+@keyframes atelier-feather-sweep {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0% 0;
+  }
+}
+
+@keyframes atelier-feather-fade {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
   }
 }
 
@@ -258,12 +273,35 @@ body {
   }
 }
 
-.atelier-loader-ring {
-  animation: atelier-ring 1.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+.atelier-feather {
+  aspect-ratio: 480 / 403;
+  transform-origin: 6% 96%;
+  animation: atelier-feather-flap 1.5s ease-in-out infinite;
+  will-change: transform;
 }
 
-.atelier-loader-ring-delay {
-  animation-delay: 0.45s;
+/* The gradient starts and ends on the same colour, so the sweep loops without a jump. */
+.atelier-feather-shape {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background-image: linear-gradient(100deg, var(--burgundy) 38%, #e58a92 50%, var(--burgundy) 62%);
+  background-size: 300% 100%;
+  -webkit-mask: url("/brand/atelier-feather.png") center / contain no-repeat;
+  mask: url("/brand/atelier-feather.png") center / contain no-repeat;
+  animation: atelier-feather-sweep 2.25s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .atelier-feather {
+    animation: atelier-feather-fade 2.4s ease-in-out infinite;
+  }
+
+  .atelier-feather-shape {
+    background-image: none;
+    background-color: var(--burgundy);
+    animation: none;
+  }
 }
 
 .atelier-loader-dot {

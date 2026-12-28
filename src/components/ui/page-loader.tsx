@@ -1,3 +1,4 @@
+import { preload } from "react-dom";
 import { cn } from "@/lib/utils";
 
 type PageLoaderProps = {
@@ -11,6 +12,9 @@ export function PageLoader({
   className,
   compact = false,
 }: PageLoaderProps) {
+  // CSS masks are fetched in CORS mode, so the preload has to match to be reused.
+  preload("/brand/atelier-feather.png", { as: "image", crossOrigin: "anonymous", fetchPriority: "high" });
+
   return (
     <div
       role="status"
@@ -26,18 +30,11 @@ export function PageLoader({
         aria-hidden
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgb(247,242,240)_0%,transparent_65%)]"
       />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-1/3 h-px bg-gradient-to-r from-transparent via-border to-transparent"
-      />
 
-      <div className="relative flex flex-col items-center gap-5 animate-fade-up md:gap-6">
-        <div className="relative flex h-16 w-16 items-center justify-center md:h-20 md:w-20">
-          <span className="atelier-loader-ring absolute inset-0 rounded-full border border-burgundy/15" />
-          <span className="atelier-loader-ring atelier-loader-ring-delay absolute inset-2 rounded-full border border-crimson/25" />
-          <span className="relative flex h-10 w-10 items-center justify-center rounded-full bg-burgundy text-xs font-medium tracking-[0.18em] text-white shadow-[0_12px_40px_-16px_rgba(92,10,20,0.65)] md:h-12 md:w-12 md:text-sm">
-            A
-          </span>
+      <div className="relative flex flex-col items-center gap-6 animate-fade-up md:gap-7">
+        {/* The feather from the logo: it flaps from its root while light sweeps to the tip. */}
+        <div aria-hidden data-testid="loader-feather" className="atelier-feather w-32 md:w-40">
+          <span className="atelier-feather-shape" />
         </div>
 
         <div className="text-center">
@@ -49,8 +46,6 @@ export function PageLoader({
           </div>
         </div>
       </div>
-
-      <span className="sr-only">{label}</span>
     </div>
   );
 }

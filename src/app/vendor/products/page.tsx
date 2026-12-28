@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Copy, Download, MoreHorizontal, Package, Pencil, PlusCircle, Search, Trash2 } from "lucide-react";
+import { Copy, Download, Package, Pencil, PlusCircle, Search, Trash2 } from "lucide-react";
 import { Tabs } from "@/components/account/account-card";
 import { Panel } from "@/components/layout/dashboard-shell";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { AppImage } from "@/components/ui/app-image";
 import { EmptyState, ListSkeleton } from "@/components/ui/empty-state";
 import { ConfirmDialog } from "@/components/ui/modal";
@@ -31,7 +32,6 @@ function ProductsInner() {
   const [q, setQ] = useState("");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
-  const [menu, setMenu] = useState<number | null>(null);
   const [deleting, setDeleting] = useState<Product | null>(null);
   const [busy, setBusy] = useState(false);
   const { data, isLoading } = useVendorQuery<{ data: Product[]; meta: { current_page: number; last_page: number; total: number; counts: Counts } }>(
@@ -178,28 +178,27 @@ function ProductsInner() {
                     <td className="px-4 py-3">
                       <StatusBadge status={p.status} />
                     </td>
-                    <td className="relative px-4 py-3 text-right">
-                      <button type="button" onClick={() => setMenu(menu === p.id ? null : p.id)} className="rounded-md p-1.5 hover:bg-surface" aria-label={`Actions for ${p.name}`} aria-expanded={menu === p.id}>
-                        <MoreHorizontal size={18} />
-                      </button>
-                      {menu === p.id && (
-                        <div className="absolute top-10 right-4 z-20 w-44 overflow-hidden rounded-md border border-border bg-white py-1 text-left shadow-xl" onMouseLeave={() => setMenu(null)}>
-                          <Link href={`/vendor/products/${p.id}`} className="flex items-center gap-2 px-3 py-2 hover:bg-surface">
-                            <Pencil size={14} /> Edit
-                          </Link>
-                          {p.status === "published" && (
-                            <Link href={`/product/${p.slug}`} target="_blank" className="flex items-center gap-2 px-3 py-2 hover:bg-surface">
-                              <Package size={14} /> View on store
+                    <td className="px-4 py-3 text-right">
+                      <ActionMenu label={`Actions for ${p.name}`}>
+                        {(close) => (
+                          <>
+                            <Link href={`/vendor/products/${p.id}`} onClick={close} className="flex items-center gap-2 px-3 py-2 hover:bg-surface">
+                              <Pencil size={14} /> Edit
                             </Link>
-                          )}
-                          <button type="button" onClick={() => void duplicate(p)} className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-surface">
-                            <Copy size={14} /> Duplicate
-                          </button>
-                          <button type="button" onClick={() => { setDeleting(p); setMenu(null); }} className="flex w-full items-center gap-2 px-3 py-2 text-left text-crimson hover:bg-crimson/5">
-                            <Trash2 size={14} /> Delete
-                          </button>
-                        </div>
-                      )}
+                            {p.status === "published" && (
+                              <Link href={`/product/${p.slug}`} target="_blank" onClick={close} className="flex items-center gap-2 px-3 py-2 hover:bg-surface">
+                                <Package size={14} /> View on store
+                              </Link>
+                            )}
+                            <button type="button" onClick={() => { close(); void duplicate(p); }} className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-surface">
+                              <Copy size={14} /> Duplicate
+                            </button>
+                            <button type="button" onClick={() => { close(); setDeleting(p); }} className="flex w-full items-center gap-2 px-3 py-2 text-left text-crimson hover:bg-crimson/5">
+                              <Trash2 size={14} /> Delete
+                            </button>
+                          </>
+                        )}
+                      </ActionMenu>
                     </td>
                   </tr>
                 ))}
